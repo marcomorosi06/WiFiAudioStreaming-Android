@@ -71,6 +71,8 @@ object UsbLink {
             cachedInterface = null
             _state.value = State()
         }
+        // WFAS v3 keeps to the cable (or leaves it) at once, not at its next look.
+        runCatching { Wfas3Android.bg { Wfas3Android.networkChanged() } }
     }
 
     private fun attach(context: Context) {
@@ -84,6 +86,9 @@ object UsbLink {
                     intent.getBooleanExtra("rndis", false) || intent.getBooleanExtra("ncm", false)
                 NetAddr.invalidateScan()
                 refresh(force = true)
+                // WFAS v3 follows the cable at once (and again every 3 s while
+                // it needs the network: the address comes a moment later).
+                runCatching { Wfas3Android.bg { Wfas3Android.networkChanged() } }
             }
         }
         receiver = r

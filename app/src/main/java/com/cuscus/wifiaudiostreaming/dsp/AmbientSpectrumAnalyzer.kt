@@ -165,6 +165,38 @@ object AmbientSpectrumAnalyzer {
         }
     }
 
+    /**
+     * Feed interleaved 16-bit samples, as the WFAS v3 player writes them.
+     * Safe to call from any thread, like [feedFrame].
+     *
+     * @param buf        interleaved samples
+     * @param offset     index of the first sample of the first frame
+     * @param frames     frames to consume (one sample per channel each)
+     * @param channels   channel count (downmixed to mono)
+     * @param sampleRate stream sample rate in Hz
+     */
+    fun feedPcm16(buf: ShortArray, offset: Int, frames: Int, channels: Int, sampleRate: Int) {
+        if (sampleRate > 0 && sampleRate != configuredRate) {
+            configure(sampleRate)
+        }
+        val ch = channels.coerceAtLeast(1)
+        val n = minOf(frames, (buf.size - offset.coerceAtLeast(0)) / ch)
+        if (offset < 0 || n <= 0) return
+        synchronized(lock) {
+            var idx = offset
+            repeat(n) {
+                var acc = 0L
+                for (c in 0 until ch) acc += buf[idx++].toLong()
+                val mono = (acc / ch).toDouble()
+                monoRing[monoWrite] = mono
+                monoWrite = (monoWrite + 1) % FFT_SIZE
+                sumSq += mono * mono
+                frameCount++
+            }
+            isActive = true
+        }
+    }
+
     private const val PEAK_GRAV = 0.008f
     const val GROOVE_MAX       = 1.6f
     private const val GRV_SLOW     = 0.012f

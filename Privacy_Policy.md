@@ -39,6 +39,20 @@ tethering link), and only while you use the related feature.
   local link, and the v3 port accepts only devices on that same link
   (link-local addresses or the network's own prefixes): nothing from the
   Internet reaches it, even with a public IPv6 address.
+- **WFAS v3 multicast** (server with multicast on): the audio goes to a
+  random group of the local network only (239.255.1.1 to 239.255.254.254,
+  sent with TTL 1, or a link-scope IPv6 group ff12::), encrypted with a group
+  key that only paired clients in a session receive. A device that joins the
+  group cannot decrypt audio sent before it joined, nor ask for it again,
+  and the app joins no group outside those ranges.
+- **WFAS v3 over the USB cable** (USB on): every v3 datagram goes through the
+  cable (USB tethering of this phone) only, nothing over Wi-Fi; while the
+  cable is not up, v3 sends nothing at all. With USB off, probes also go to a
+  computer found on the cable.
+- **Pairings that look copied**: if the keys of a pairing turn out to be used
+  by another device (or the saved data was restored from an older copy), the
+  app marks the pairing "to be renewed", closes its session and opens no
+  new one until you pair again. Nothing about this is sent anywhere else.
 - **Discovery beacon** (WFAS v2, legacy, server mode): every few seconds the app sends a UDP
   multicast message to `239.255.0.1:9091` with your **device name**, the
   streaming port and mode, the protocols offered, the audio format and the
@@ -97,8 +111,10 @@ The app makes no other connection to the internet.
 - **WFAS v3 keys and pairings** (in the app's `no_backup` folder): this
   phone's keys and one file per paired device, each encrypted with
   AES-256-GCM under a key held by the Android Keystore, which never leaves
-  it. The system never backs up or transfers this folder. Guest pairings are
-  kept in memory only. You can erase everything in Settings > WFAS protocol.
+  it. The system never backs up or transfers this folder. Every change is
+  written before anything that depends on it is sent; if it cannot be
+  written, WFAS v3 stops instead of going on. Guest pairings are kept in
+  memory only. You can erase everything in Settings > WFAS protocol.
 - **Random identifiers** for Snapcast (client and server), generated once.
 - No audio is recorded or saved: audio is processed in memory while
   streaming and discarded.

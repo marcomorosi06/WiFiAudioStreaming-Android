@@ -912,7 +912,9 @@ fun ExpressiveUsbSection(
     accent: Color,
     onEnabledChange: (Boolean) -> Unit,
     onOpenTetherSettings: () -> Unit,
-    folded: Boolean = false
+    folded: Boolean = false,
+    // WFAS v3: with USB on the cable is the only way, and the section says so.
+    v3: Boolean = false
 ) {
     if (folded) {
         // With v3 the cable is one more way in, folded with the others. The
@@ -924,13 +926,13 @@ fun ExpressiveUsbSection(
             detail = stringResource(R.string.usb_v3_detail),
             badge = if (enabled) stringResource(R.string.usb_v3_on) else null
         ) {
-            UsbBody(isServer, enabled, linkState, accent, onEnabledChange, onOpenTetherSettings)
+            UsbBody(isServer, enabled, linkState, accent, onEnabledChange, onOpenTetherSettings, v3)
         }
         return
     }
     Column(modifier = Modifier.fillMaxWidth()) {
         SectionHeader(stringResource(R.string.usb_section_title), accent)
-        UsbBody(isServer, enabled, linkState, accent, onEnabledChange, onOpenTetherSettings)
+        UsbBody(isServer, enabled, linkState, accent, onEnabledChange, onOpenTetherSettings, v3)
     }
 }
 
@@ -941,7 +943,8 @@ private fun UsbBody(
     linkState: UsbLink.State,
     accent: Color,
     onEnabledChange: (Boolean) -> Unit,
-    onOpenTetherSettings: () -> Unit
+    onOpenTetherSettings: () -> Unit,
+    v3: Boolean = false
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         ExpressiveToggleTile(
@@ -973,6 +976,7 @@ private fun UsbBody(
         }
     }
 }
+
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable

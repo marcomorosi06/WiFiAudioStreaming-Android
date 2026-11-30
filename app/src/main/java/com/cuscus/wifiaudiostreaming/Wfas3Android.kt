@@ -309,6 +309,16 @@ class Wfas3TrackOutput private constructor(
             off += r
         }
         written += n
+        // What reaches the speaker also drives the animated background, as
+        // the v2 client does: without it the spectrum stood still while a v3
+        // session played.
+        val frames = off / trackChannels
+        if (frames > 0) {
+            runCatching {
+                com.cuscus.wifiaudiostreaming.dsp.AmbientSpectrumAnalyzer
+                    .feedPcm16(data, 0, frames, trackChannels, trackRate)
+            }
+        }
     }
 
     override fun pendingUs(): Long {
@@ -321,6 +331,7 @@ class Wfas3TrackOutput private constructor(
         (runCatching { track.bufferSizeInFrames }.getOrNull() ?: 0).toLong() * 1_000_000L / trackRate
 
     override fun close() {
+        runCatching { com.cuscus.wifiaudiostreaming.dsp.AmbientSpectrumAnalyzer.reset() }
         runCatching { track.pause(); track.flush(); track.stop() }
         runCatching { track.release() }
     }
@@ -406,7 +417,8 @@ object Wfas3Android : Wfas3Listener {
 
     sealed class Notice {
         abstract val id: Long
-        data class Suspect(override val id: Long, val name: String) : Notice()
+        /** [pair]: the slot to pair again (13.5); the notice offers it at once. */
+        data class Suspect(override val id: Long, val pair: Int, val name: String) : Notice()
         data class ForgetAsked(override val id: Long, val pair: Int, val name: String) : Notice()
         data class MicRefused(override val id: Long) : Notice()
         data class Storage(override val id: Long) : Notice()
@@ -531,7 +543,14 @@ object Wfas3Android : Wfas3Listener {
         ctx = context.applicationContext
         val app = settings ?: appSettings
         synchronized(lock) {
-            engine?.let { return it }
+            engine?.let {
+                if (it.isRunning) return it
+                // An engine stopped by a record it could not write refuses
+                // every call: close it, with its roles and its port, before a
+                // new one loads the records again from storage (what was
+                // written last, as after a crash). Never two on the same records.
+                shutdown()
+            }
             Wfas3Library.loader = { System.loadLibrary("wfas3") }
             // Debug builds only: the v3 trace in logcat, tag WFAS3 (events,
             // sessions, counters; never keys or codes).
@@ -562,12 +581,58 @@ object Wfas3Android : Wfas3Listener {
         }
     }
 
+    /**
+     * The USB cable as v3 sees it: [CableState.OFF] when the user did not ask
+     * for it, [CableState.WAITING] when asked for and not there (nothing goes
+     * over Wi-Fi meanwhile), [CableState.UP] when every v3 datagram goes
+     * through it. The screens read it.
+     */
+    enum class CableState { OFF, WAITING, UP }
+    val cable = MutableStateFlow(CableState.OFF)
+
     private fun applyNetwork(e: Wfas3Engine, app: AppSettings) {
-        val ifc = runCatching { NetworkManager.getWifiNetworkInterface(app.networkInterface) }.getOrNull()
+        // USB on: the cable (USB tethering of this phone) is the only way,
+        // whatever interface is chosen in the settings, and without it nothing
+        // is sent: never Wi-Fi meanwhile.
+        val wantCable = UsbLink.enabled
+        val usb = if (wantCable) UsbLink.activeInterface() else null
+        val ifc = if (wantCable) usb else runCatching { NetworkManager.getWifiNetworkInterface(app.networkInterface) }.getOrNull()
             ?: Wfas3Engine.defaultMulticastInterface()
-        e.multicastInterface = ifc
-        e.broadcastTargets = ifc?.let { Wfas3Engine.broadcastsOf(it) } ?: emptyList()
+        val changed = e.keepToLink(wantCable, usb)
+        // USB off: a computer on the cable is still found, next to the Wi-Fi,
+        // so that it works when only the computer has USB on.
+        val extra = if (wantCable) emptyList() else
+            UsbLink.detectedInterface()?.takeIf { it.index != ifc?.index }?.let { Wfas3Engine.broadcastsOf(it) }.orEmpty()
+        if (e.multicastInterface?.index != ifc?.index || e.multicastInterface?.name != ifc?.name) e.multicastInterface = ifc
+        e.broadcastTargets = ((ifc?.let { Wfas3Engine.broadcastsOf(it) } ?: emptyList()) + extra).distinct()
         ctx?.let { e.notLocal4 = mobileInterfaces(it) }
+        val now = when { !wantCable -> CableState.OFF; usb == null -> CableState.WAITING; else -> CableState.UP }
+        val before = cable.value
+        cable.value = now
+        // The way changed: a client waiting for its server looks again at once.
+        if (changed || before != now) client?.linkChanged()
+    }
+
+    /**
+     * While the port is wanted, the cable is looked at every 3 s: tethering
+     * gets its address a moment after the USB state changes, and nothing else
+     * tells this app (a tethered link is not a network of the phone).
+     */
+    private val ticker = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r ->
+        Thread(r, "wfas3-link").apply { isDaemon = true }
+    }
+    @Volatile private var tick: java.util.concurrent.ScheduledFuture<*>? = null
+
+    private fun watchLink(on: Boolean) {
+        if (!on) { tick?.cancel(false); tick = null; return }
+        if (tick != null) return
+        tick = ticker.scheduleWithFixedDelay({
+            runCatching {
+                val e = engine
+                if (e == null || !wantsNetwork()) { tick?.cancel(false); tick = null }
+                else synchronized(lock) { applyNetwork(e, appSettings) }
+            }
+        }, 3, 3, java.util.concurrent.TimeUnit.SECONDS)
     }
 
     /**
@@ -616,6 +681,7 @@ object Wfas3Android : Wfas3Listener {
             closeTimer = null
             if (wantsNetwork()) {
                 applyNetwork(e, appSettings)
+                watchLink(true)
                 if (c != null && !lockHeld) { WfasMulticastLock.acquire(c, LOCK_OWNER); lockHeld = true }
                 if (!e.isListening) {
                     try {
@@ -651,6 +717,7 @@ object Wfas3Android : Wfas3Listener {
 
     fun shutdown() {
         synchronized(lock) {
+            watchLink(false)
             closeTimer?.interrupt()
             closeTimer = null
             stopMicCapture()
@@ -1167,7 +1234,7 @@ object Wfas3Android : Wfas3Listener {
 
     override fun onSuspect(pair: Int) {
         refreshPairs()
-        notice(Notice.Suspect(nextId(), nameOf(pair)))
+        notice(Notice.Suspect(nextId(), pair, nameOf(pair)))
     }
 
     override fun onForgetAsked(pair: Int) {
@@ -1224,12 +1291,26 @@ fun wfas3ClientStateText(context: Context, state: Wfas3ClientState, pairs: List<
             Wfas3ClientState.Reason.UNSUPPORTED -> R.string.w3_state_unsupported
         }, name
     )
+    // With USB on the cable is the only way: the words say where it looks.
+    val cable = Wfas3Android.cable.value
     return when (state) {
         is Wfas3ClientState.Idle -> context.getString(R.string.status_idle)
-        is Wfas3ClientState.Searching -> context.getString(R.string.w3_state_searching, nm(state.pair))
+        is Wfas3ClientState.Searching -> when (cable) {
+            Wfas3Android.CableState.UP -> context.getString(R.string.w3_state_searching_usb, nm(state.pair))
+            Wfas3Android.CableState.WAITING -> context.getString(R.string.w3_state_waiting_cable, nm(state.pair))
+            else -> context.getString(R.string.w3_state_searching, nm(state.pair))
+        }
         is Wfas3ClientState.Connecting -> context.getString(R.string.w3_state_connecting, nm(state.pair))
-        is Wfas3ClientState.Connected -> context.getString(R.string.w3_state_connected, nm(state.pair), wfas3FormatText(context, state.config))
-        is Wfas3ClientState.Waiting -> reason(state.reason, nm(state.pair))
+        is Wfas3ClientState.Connected -> context.getString(R.string.w3_state_connected, nm(state.pair),
+            wfas3FormatText(context, state.config) +
+                if (cable == Wfas3Android.CableState.UP) ", " + context.getString(R.string.w3_fmt_usb) else "")
+        is Wfas3ClientState.Waiting -> when {
+            state.reason == Wfas3ClientState.Reason.NOT_FOUND && cable == Wfas3Android.CableState.WAITING ->
+                context.getString(R.string.w3_state_waiting_cable, nm(state.pair))
+            state.reason == Wfas3ClientState.Reason.NOT_FOUND && cable == Wfas3Android.CableState.UP ->
+                context.getString(R.string.w3_state_not_found_usb, nm(state.pair))
+            else -> reason(state.reason, nm(state.pair))
+        }
         is Wfas3ClientState.Stopped -> reason(state.reason, nm(state.pair))
     }
 }

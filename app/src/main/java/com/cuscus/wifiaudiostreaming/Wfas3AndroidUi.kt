@@ -1899,10 +1899,23 @@ private fun NoticeDialog(n: Wfas3Android.Notice) {
         is Wfas3Android.Notice.Suspect -> AskDialog(
             status = W3Look.Warning,
             title = stringResource(R.string.w3_notice_suspect_title, n.name),
-            detail = stringResource(R.string.w3_notice_suspect_body),
+            // The text names the device (%1$s): without the argument it showed the placeholder.
+            detail = stringResource(R.string.w3_notice_suspect_body, n.name.ifBlank { "?" }),
             onDismiss = { Wfas3Android.dismiss(n) }
         ) {
-            BigButton(text = stringResource(R.string.w3_close), icon = Icons.Rounded.Close, onClick = { touch.tap(); Wfas3Android.dismiss(n) })
+            // The pair opens no session until it is replaced (9.6, 13.5): the
+            // remedy is offered here, as on the desktop, and "Later" keeps it.
+            AnswerRow(
+                key = n.id,
+                no = stringResource(R.string.w3_later),
+                yes = stringResource(R.string.w3_repair),
+                onNo = { touch.tap(); Wfas3Android.dismiss(n) },
+                onYes = {
+                    touch.confirm()
+                    Wfas3Android.dismiss(n)
+                    Wfas3UiState.openClientPair(Wfas3Android.pairs.value.firstOrNull { it.slot == n.pair })
+                }
+            )
         }
         is Wfas3Android.Notice.ForgetAsked -> AskDialog(
             status = W3Look.Gone,

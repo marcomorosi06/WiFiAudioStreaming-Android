@@ -251,7 +251,10 @@ fun ExpressiveHomeScreen(
     // Il cavo vince su tutto, da tutte e due le parti: se l'audio passa di li'
     // e' la prima cosa da sapere -- spiega la latenza, spiega perche' il wifi
     // non c'entra, e si vede prima di leggere qualunque scritta.
-    val usbSession = usbLinkState.isReady && NetworkManager.sessionUsesUsb()
+    // WFAS v3 with USB on is kept to the cable: every session it has is on it.
+    val v3Cable by Wfas3Android.cable.collectAsState()
+    val usbSession = (usbLinkState.isReady && NetworkManager.sessionUsesUsb()) ||
+        (v3 && live && v3Cable == Wfas3Android.CableState.UP)
 
     // WFAS sulla rete: sempre, mai, o mai finche' c'e' il cavo. Serve qui
     // perche' un server con WFAS spento sta trasmettendo lo stesso -- con
@@ -512,7 +515,8 @@ fun ExpressiveHomeScreen(
                         linkState = usbLinkState,
                         accent = accent,
                         onEnabledChange = onUsbModeChange,
-                        onOpenTetherSettings = onOpenUsbTetherSettings
+                        onOpenTetherSettings = onOpenUsbTetherSettings,
+                        v3 = v3
                     )
                 }
             }
@@ -617,7 +621,8 @@ fun ExpressiveHomeScreen(
                                 accent = accent,
                                 onEnabledChange = onUsbModeChange,
                                 onOpenTetherSettings = onOpenUsbTetherSettings,
-                                folded = true
+                                folded = true,
+                                v3 = true
                             )
                             val legacyCount = discoveredDevices.size
                             Disclosure(
