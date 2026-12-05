@@ -326,6 +326,35 @@ class Wfas3TrackOutput private constructor(
         return (written - head).coerceAtLeast(0L) * 1_000_000L / trackRate
     }
 
+    private val ts = android.media.AudioTimestamp()
+    private var lastUnderruns = 0
+
+    /**
+     * For the trace: underruns of the track since the last call, the delay
+     * from the track timestamp (what the speaker really plays) to compare
+     * with pendingUs, and the rate the track really runs at.
+     */
+    override fun diag(): String {
+        val sb = StringBuilder()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            val u = runCatching { track.underrunCount }.getOrDefault(0)
+            sb.append("underruns=").append(u - lastUnderruns)
+            lastUnderruns = u
+        }
+        if (runCatching { track.getTimestamp(ts) }.getOrDefault(false)) {
+            val ageUs = (System.nanoTime() - ts.nanoTime) / 1000L
+            val tsPendUs = (written - ts.framePosition) * 1_000_000L / trackRate - ageUs
+            sb.append(" tsPending=").append(tsPendUs / 1000).append("ms")
+        } else {
+            sb.append(" tsPending=-")
+        }
+        sb.append(" track=").append(trackRate).append("Hz")
+        val fast = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            runCatching { track.performanceMode == AudioTrack.PERFORMANCE_MODE_LOW_LATENCY }.getOrDefault(false)
+        sb.append(" lowLatency=").append(fast)
+        return sb.toString()
+    }
+
     // Writes block once the buffer is full, so it is always about this full.
     override val bufferUs: Long =
         (runCatching { track.bufferSizeInFrames }.getOrNull() ?: 0).toLong() * 1_000_000L / trackRate

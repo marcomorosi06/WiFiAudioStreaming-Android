@@ -15,6 +15,9 @@ This application allows you to send your phone's audio to any device on the loca
 
 🌐 **Website**: [marcomorosi.eu/wifi-audio-streaming](https://www.marcomorosi.eu/wifi-audio-streaming/)
 
+> [!NOTE]
+> **WFAS v3 is still in development.** The current releases still ship **WFAS v2** as the native protocol. Everything this README says about WFAS v3 describes the development code in this repository, and it will reach a release once v3 is ready.
+
 ---
 
 ## 📸 Overview  
@@ -37,7 +40,7 @@ This application allows you to send your phone's audio to any device on the loca
 
 ## ✨ Key Features  
 
-* **WFAS v3, pairing and privacy first (default)**: Devices pair once, with a QR code, a code or a PIN (with a 6-digit code to compare), and from then on only paired devices can connect. Every session is encrypted with ChaCha20-Poly1305, with keys from a hybrid X25519 + ML-KEM-768 (post-quantum) handshake, renewed during the session. Servers do not announce themselves, the v3 port opens only while it is used, and codes are hidden from screenshots. Full server controls: uncompressed PCM or Opus at a chosen bitrate, latency, synchronised playback across clients, multicast, guests that are forgotten when they leave. The keys stay on the phone, protected by the Android Keystore and excluded from backups. The specification still marks WFAS v3 experimental until an independent review.
+* **WFAS v3, pairing and privacy first (default)**: Devices pair once, with a QR code, a code or a PIN (with a 6-digit code to compare), and from then on only paired devices can connect. Every session is encrypted with ChaCha20-Poly1305, with keys from a hybrid X25519 + ML-KEM-768 (post-quantum) handshake, renewed during the session. Servers do not announce themselves, the v3 port opens only while it is used, and codes are hidden from screenshots. Full server controls: uncompressed PCM or Opus at a chosen bitrate, latency, synchronised playback across clients, multicast, guests that are forgotten when they leave. The keys stay on the phone, protected by the Android Keystore and excluded from backups. The specification still marks WFAS v3 experimental until an independent review. *(In development: the current releases still use WFAS v2.)*
 * **Multi-Protocol Architecture**: Stream using the native low-latency protocol (**WFAS v3**, or **WFAS v2** as legacy), standard **RTP** for external media players, **HTTP** to listen directly from any web browser (Chrome, Safari, Smart TVs), **DLNA/UPnP** to push audio to AV receivers and smart TVs with no app on the receiving end, or **Snapcast** to drive a synchronised multiroom setup.
 * **WFAS v2 (legacy) Password Protection & Encryption**: WFAS v2 is off by default and can be turned back on in the settings for devices that do not have v3 yet (only one of the two is on at a time); the app explains the difference first, marks v2 servers with a small badge and tells you before connecting to one. With v2 you choose who can connect with **Off**, **Ask**, or **Key** authorization modes. In Key mode, the client proves it knows the shared password through a mutual HMAC-SHA256 challenge-response (the password itself never touches the wire), and the same key derives per-session **ChaCha20-Poly1305** encryption — on by default — so every audio packet is sealed and authenticated end-to-end, on both unicast and multicast, no PKI required. See [`WFAS_PROTOCOL.md`](WFAS_PROTOCOL.md). The key, QR pairing and encryption protect **WFAS only**: RTP, HTTP, DLNA and Snapcast carry the same audio without either, so with a key set and one of them enabled the app asks before starting the server.
 * **Smart Auto-Connect**: The app can automatically connect to prioritized IP addresses as soon as they are detected on the network, even in the background.
@@ -73,7 +76,7 @@ What the app sends, stores and to whom is described in [`Privacy_Policy.md`](Pri
 
 Choose the best streaming protocol for your needs:
 
-* **WFAS v3 (Native, default)**: The same low latency, with pairing by QR code, code or PIN and encryption that is always on. Both devices need this app (or the desktop app) with WFAS v3. Its specification and C reference core ship with the app's source, in `app/src/main/cpp/wfas3/core`.
+* **WFAS v3 (Native, default)**: The same low latency, with pairing by QR code, code or PIN and encryption that is always on. Both devices need this app (or the desktop app) with WFAS v3. Its specification and C reference core ship with the app's source, in `app/src/main/cpp/wfas3/core`. *(In development: the current releases still use WFAS v2.)*
 * **WFAS v2 (Native, legacy)**: Best for minimal latency and strict synchronization. Requires the app installed on both the sender and receiver. Ideal for gaming and watching videos. Optional password protection and end-to-end encryption. The wire protocol is openly documented and versioned, with a dependency-free C99 reference implementation for embedded and firmware projects: 👉 [wfas-protocol on GitHub](https://github.com/marcomorosi06/wfas-protocol).
 * **RTP**: The industry standard for external media players. Generates an `.sdp` file that can be opened with VLC, Kodi, or FFplay.
 * **HTTP (Web)**: Maximum compatibility using high-efficiency hardware AAC encoding. Listen from any device with a browser. *(Note: Browsers enforce internal buffering, introducing a standard 1–3 second delay).*
