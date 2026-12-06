@@ -120,6 +120,7 @@ import com.cuscus.wifiaudiostreaming.data.AutoConnectEntry
 import com.cuscus.wifiaudiostreaming.scripting.ScriptActionType
 import com.cuscus.wifiaudiostreaming.scripting.ScriptCommand
 import com.cuscus.wifiaudiostreaming.scripting.ScriptParams
+import com.cuscus.wifiaudiostreaming.scripting.ScriptPolicy
 import java.util.UUID
 import kotlinx.coroutines.delay
 import kotlin.random.Random
@@ -5478,11 +5479,77 @@ fun ExpressiveIpCopyButton(
 }
 
 
-private enum class ScriptFieldType { BOOL, INT, TEXT, SAMPLERATE, CHANNELS, AUTHMODE, WFASMODE }
+private enum class ScriptFieldType {
+    BOOL, INT, TEXT, SAMPLERATE, CHANNELS, AUTHMODE, WFASMODE,
+    // WFAS v3
+    PAIR, CODEC, OPUSKBPS, OPUSFRAME, LATENCY
+}
 
 private data class ScriptField(val key: String, val type: ScriptFieldType)
 
-private fun scriptFieldsFor(action: ScriptActionType): List<ScriptField> = when (action) {
+/**
+ * The fields of the editor. With WFAS v3 they are exactly what a v3 command
+ * may carry (ScriptPolicy.allowedV3): no v2 port, no key. With v2 they are
+ * the legacy ones, unchanged.
+ */
+private fun scriptFieldsFor(action: ScriptActionType, v3: Boolean): List<ScriptField> =
+    if (v3) scriptFieldsV3(action) else scriptFieldsV2(action)
+
+private fun scriptFieldsV3(action: ScriptActionType): List<ScriptField> {
+    val stream = listOf(
+        ScriptField(ScriptParams.CODEC, ScriptFieldType.CODEC),
+        ScriptField(ScriptParams.OPUSKBPS, ScriptFieldType.OPUSKBPS),
+        ScriptField(ScriptParams.OPUSFRAME, ScriptFieldType.OPUSFRAME),
+        ScriptField(ScriptParams.LATENCY, ScriptFieldType.LATENCY),
+        ScriptField(ScriptParams.SYNC, ScriptFieldType.BOOL)
+    )
+    val sources = listOf(
+        ScriptField(ScriptParams.INTERNAL, ScriptFieldType.BOOL),
+        ScriptField(ScriptParams.MIC, ScriptFieldType.BOOL),
+        ScriptField(ScriptParams.SAMPLERATE, ScriptFieldType.SAMPLERATE),
+        ScriptField(ScriptParams.CHANNELS, ScriptFieldType.CHANNELS),
+        ScriptField(ScriptParams.BUFFER, ScriptFieldType.INT),
+        ScriptField(ScriptParams.MULTICAST, ScriptFieldType.BOOL)
+    )
+    val others = listOf(
+        ScriptField(ScriptParams.RTP, ScriptFieldType.BOOL),
+        ScriptField(ScriptParams.RTPPORT, ScriptFieldType.INT),
+        ScriptField(ScriptParams.HTTP, ScriptFieldType.BOOL),
+        ScriptField(ScriptParams.HTTPPORT, ScriptFieldType.INT)
+    )
+    val link = listOf(
+        ScriptField(ScriptParams.IFACE, ScriptFieldType.TEXT),
+        ScriptField(ScriptParams.USB, ScriptFieldType.BOOL),
+        ScriptField(ScriptParams.USBLATENCY, ScriptFieldType.INT),
+        ScriptField(ScriptParams.WFASMODE, ScriptFieldType.WFASMODE)
+    )
+    return when (action) {
+        ScriptActionType.START_SERVER, ScriptActionType.TOGGLE -> sources + stream + others + link
+        ScriptActionType.CONNECT -> listOf(
+            ScriptField(ScriptParams.PAIR, ScriptFieldType.PAIR),
+            ScriptField(ScriptParams.IP, ScriptFieldType.TEXT),
+            ScriptField(ScriptParams.CLIENTMIC, ScriptFieldType.BOOL),
+            ScriptField(ScriptParams.USB, ScriptFieldType.BOOL),
+            ScriptField(ScriptParams.USBLATENCY, ScriptFieldType.INT)
+        )
+        ScriptActionType.USB -> listOf(
+            ScriptField(ScriptParams.USB, ScriptFieldType.BOOL),
+            ScriptField(ScriptParams.USBLATENCY, ScriptFieldType.INT),
+            ScriptField(ScriptParams.WFASMODE, ScriptFieldType.WFASMODE)
+        )
+        ScriptActionType.STOP -> emptyList()
+        ScriptActionType.SET -> sources + stream + others + listOf(
+            ScriptField(ScriptParams.HTTPSAFARI, ScriptFieldType.BOOL),
+            ScriptField(ScriptParams.CLIENTMIC, ScriptFieldType.BOOL),
+            ScriptField(ScriptParams.CLIENTIP, ScriptFieldType.TEXT),
+            ScriptField(ScriptParams.AUTOCONNECT, ScriptFieldType.BOOL),
+            ScriptField(ScriptParams.CONNSOUND, ScriptFieldType.BOOL),
+            ScriptField(ScriptParams.DISCSOUND, ScriptFieldType.BOOL)
+        ) + link
+    }
+}
+
+private fun scriptFieldsV2(action: ScriptActionType): List<ScriptField> = when (action) {
     ScriptActionType.START_SERVER, ScriptActionType.TOGGLE -> listOf(
         ScriptField(ScriptParams.INTERNAL, ScriptFieldType.BOOL),
         ScriptField(ScriptParams.MIC, ScriptFieldType.BOOL),
@@ -5576,7 +5643,11 @@ fun ScriptingScreen(
     onDeleteScript: (String) -> Unit,
     onAutomationEnabledChange: (Boolean) -> Unit,
     onRegenerateToken: () -> Unit,
-    onRunCommand: (ScriptCommand) -> Unit
+    onRunCommand: (ScriptCommand) -> Unit,
+    /** WFAS v3 is the protocol in use: the editor makes v3 commands. */
+    v3: Boolean = false,
+    /** The paired servers a v3 connect command can name. */
+    pairNames: List<String> = emptyList()
 ) {
     AnimatedVisibility(
         visible = isVisible,
@@ -5608,12 +5679,20 @@ fun ScriptingScreen(
         val generatedUri = command.toUri()
         val broadcastAction = command.toBroadcastAction()
         val adbCommand = command.toAdbCommand(context.packageName)
+        // On screen the token and a v2 key are masked: copying gives the real ones.
+        val displayUri = command.toDisplayUri()
+        val displayAdb = command.toDisplayAdbCommand(context.packageName)
         val selectedActionLabel = scriptActionLabel(selectedAction)
+        // Options of a loaded script that the protocol in use does not take.
+        var droppedOnLoad by remember { mutableStateOf<List<String>>(emptyList()) }
+
+        fun allowedKeys(action: ScriptActionType) = scriptFieldsFor(action, v3).map { it.key }.toSet()
 
         fun resetEditor() {
             editingId = null
             name = ""
             params.clear()
+            droppedOnLoad = emptyList()
             selectedAction = ScriptActionType.START_SERVER
         }
 
@@ -5622,7 +5701,15 @@ fun ScriptingScreen(
             name = script.name
             selectedAction = ScriptActionType.fromId(script.actionId) ?: ScriptActionType.START_SERVER
             params.clear()
-            params.putAll(script.params)
+            val allowed = allowedKeys(selectedAction)
+            params.putAll(script.params.filterKeys { it in allowed })
+            droppedOnLoad = script.params.keys.filterNot { it in allowed }.sorted()
+        }
+
+        // The protocol can change while this screen is open.
+        LaunchedEffect(v3) {
+            val allowed = allowedKeys(selectedAction)
+            params.keys.filter { it !in allowed }.forEach { params.remove(it) }
         }
 
         Scaffold(
@@ -5723,7 +5810,7 @@ fun ScriptingScreen(
                                 ) {
                                     haptics.toggle(true)
                                     selectedAction = action
-                                    val valid = scriptFieldsFor(action).map { it.key }.toSet()
+                                    val valid = allowedKeys(action)
                                     params.keys.filter { it !in valid }.forEach { params.remove(it) }
                                 }
                             }
@@ -5753,11 +5840,14 @@ fun ScriptingScreen(
                                 modifier = Modifier.fillMaxWidth()
                             )
 
-                            scriptFieldsFor(selectedAction).forEach { field ->
+                            ScriptProtocolNote(v3 = v3, dropped = droppedOnLoad)
+
+                            scriptFieldsFor(selectedAction, v3).forEach { field ->
                                 ScriptParamField(
                                     field = field,
                                     value = params[field.key],
                                     accent = accent,
+                                    pairNames = pairNames,
                                     onValueChange = { newValue ->
                                         if (newValue.isNullOrBlank()) params.remove(field.key)
                                         else params[field.key] = newValue
@@ -5774,7 +5864,7 @@ fun ScriptingScreen(
                         SectionHeader(stringResource(R.string.scripting_preview_uri), accent)
 
                         CodeBlock(
-                            text = generatedUri,
+                            text = displayUri,
                             accent = accent,
                             actionIcon = Icons.Outlined.ContentCopy,
                             actionDesc = stringResource(R.string.scripting_copy_uri)
@@ -5823,7 +5913,7 @@ fun ScriptingScreen(
                         )
 
                         CodeBlock(
-                            text = adbCommand,
+                            text = displayAdb,
                             accent = accent,
                             actionIcon = Icons.Outlined.Terminal,
                             actionDesc = stringResource(R.string.scripting_copy_adb)
@@ -5960,9 +6050,12 @@ fun ScriptingScreen(
                     }
                 } else {
                     itemsIndexed(scripts, key = { _, it -> it.id }) { index, script ->
+                        val writtenFor = ScriptPolicy.writtenFor(script.params)
+                        val current = if (v3) ScriptPolicy.Generation.V3 else ScriptPolicy.Generation.V2
                         ScriptLibraryItem(
                             script = script,
                             index = index,
+                            needs = writtenFor?.takeIf { it != current },
                             onRun = {
                                 val action = ScriptActionType.fromId(script.actionId)
                                 if (action != null) onRunCommand(ScriptCommand(action, script.params))
@@ -6271,14 +6364,120 @@ private fun ScriptActionButton(
     }
 }
 
+/**
+ * What kind of command the editor makes. With WFAS v3: a server is chosen by
+ * its pairing and nothing secret goes into a command. With v2: legacy
+ * commands, as before. [dropped]: options of a loaded script left out
+ * because the protocol in use does not take them.
+ */
+@Composable
+private fun ScriptProtocolNote(v3: Boolean, dropped: List<String>) {
+    val cs = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(if (v3) cs.primaryContainer else cs.surfaceContainerHighest)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                if (v3) Icons.Outlined.VerifiedUser else Icons.Outlined.History,
+                contentDescription = null,
+                tint = if (v3) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = stringResource(if (v3) R.string.scripting_v3_title else R.string.scripting_v2_title),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Black,
+                color = if (v3) cs.onPrimaryContainer else cs.onSurface
+            )
+        }
+        Text(
+            text = stringResource(if (v3) R.string.scripting_v3_desc else R.string.scripting_v2_desc),
+            style = MaterialTheme.typography.bodySmall,
+            color = if (v3) cs.onPrimaryContainer else cs.onSurfaceVariant
+        )
+        if (dropped.isNotEmpty()) {
+            Text(
+                text = stringResource(R.string.scripting_dropped_on_load, dropped.joinToString(", ")),
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Bold,
+                color = if (v3) cs.onPrimaryContainer else cs.onSurface
+            )
+        }
+    }
+}
+
 @Composable
 private fun ScriptParamField(
     field: ScriptField,
     value: String?,
     accent: Color,
+    pairNames: List<String> = emptyList(),
     onValueChange: (String?) -> Unit
 ) {
     when (field.type) {
+        // The paired servers, by the name the app shows. Nothing is typed:
+        // a name that is not a pairing could only fail later.
+        ScriptFieldType.PAIR -> {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                ScriptTriStateRow(
+                    label = field.key,
+                    value = value,
+                    accent = accent,
+                    options = listOf(
+                        stringResource(R.string.scripting_pair_last) to null
+                    ) + pairNames.map { it to it },
+                    onValueChange = onValueChange
+                )
+                Text(
+                    text = stringResource(
+                        if (pairNames.isEmpty()) R.string.scripting_pair_none else R.string.scripting_pair_hint
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        ScriptFieldType.CODEC -> ScriptTriStateRow(
+            label = field.key,
+            value = value?.lowercase(),
+            accent = accent,
+            options = listOf(
+                stringResource(R.string.scripting_value_default) to null,
+                "PCM" to "pcm",
+                "Opus" to "opus"
+            ),
+            onValueChange = onValueChange
+        )
+        ScriptFieldType.OPUSKBPS -> ScriptTriStateRow(
+            label = field.key,
+            value = value,
+            accent = accent,
+            options = listOf(stringResource(R.string.scripting_value_default) to null) +
+                Wfas3Settings.OPUS_KBPS_STEPS.map { "$it" to "$it" },
+            onValueChange = onValueChange
+        )
+        ScriptFieldType.OPUSFRAME -> ScriptTriStateRow(
+            label = field.key,
+            value = value,
+            accent = accent,
+            options = listOf(stringResource(R.string.scripting_value_default) to null) +
+                Wfas3Settings.OPUS_FRAMES.map { "$it" to "$it" },
+            onValueChange = onValueChange
+        )
+        ScriptFieldType.LATENCY -> ScriptTriStateRow(
+            label = field.key,
+            value = value,
+            accent = accent,
+            options = listOf(stringResource(R.string.scripting_value_default) to null) +
+                Wfas3Settings.LATENCIES.map { "$it ms" to "$it" },
+            onValueChange = onValueChange
+        )
         ScriptFieldType.BOOL -> ScriptTriStateRow(
             label = field.key,
             value = value,
@@ -6457,6 +6656,8 @@ private fun ScriptTriStateRow(
 private fun ScriptLibraryItem(
     script: AppScript,
     index: Int = 0,
+    /** The script is for the other protocol: it is refused if run now. */
+    needs: ScriptPolicy.Generation? = null,
     onRun: () -> Unit,
     onCopy: () -> Unit,
     onShare: () -> Unit,
@@ -6508,9 +6709,37 @@ private fun ScriptLibraryItem(
             }
         }
 
+        if (needs != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(cs.errorContainer)
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+            ) {
+                Icon(
+                    Icons.Outlined.History,
+                    contentDescription = null,
+                    tint = cs.onErrorContainer,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = stringResource(
+                        if (needs == ScriptPolicy.Generation.V2) R.string.scripting_needs_v2
+                        else R.string.scripting_needs_v3
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onErrorContainer
+                )
+            }
+        }
+
         if (action != null) {
             Text(
-                text = ScriptCommand(action, script.params).toUri(),
+                // Masked: a saved v2 key is not shown in the list.
+                text = ScriptCommand(action, script.params).toDisplayUri(),
                 style = MaterialTheme.typography.bodySmall,
                 fontFamily = FontFamily.Monospace,
                 color = cs.onSurfaceVariant,

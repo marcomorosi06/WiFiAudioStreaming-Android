@@ -262,7 +262,7 @@
     <string name="settings_tile_title">Quick Settings Tile</string>
     <string name="settings_tile_ip_label">IP Fisso per Tile Client</string>
     <string name="settings_tile_ip_placeholder">es. 192.168.1.50</string>
-    <string name="settings_tile_ip_description">Questo indirizzo IP verrà utilizzato automaticamente quando avvii la ricezione dalla tendina delle notifiche.</string>
+    <string name="settings_tile_ip_description">Con WFAS v2 questo indirizzo si usa quando avvii la ricezione dalle impostazioni rapide. Con WFAS v3 lascialo vuoto: il riquadro riproduce il server abbinato usato per ultimo.</string>
     <string name="shortcut_start_server_short">Avvia Server</string>
     <string name="shortcut_start_server_long">Avvia Server Audio</string>
     <string name="shortcut_stop_short">Ferma</string>
@@ -349,6 +349,32 @@
     <string name="scripting_cancel_edit">Annulla modifica</string>
     <string name="scripting_library_title">Script salvati</string>
     <string name="scripting_library_empty">Nessuno script salvato.</string>
+    <string name="notif_automation_refused_title">Comando di automazione non eseguito</string>
+    <string name="notif_automation_pending_title">Automazione: tocca per continuare</string>
+    <string name="automation_refused_needs_v2">Usa opzioni di WFAS v2 (%1$s), e WFAS v3 \u00e8 attivo. Rifallo in Automazione e scripting: con v3 un server si sceglie dal suo abbinamento.</string>
+    <string name="automation_refused_needs_v3">Usa opzioni di WFAS v3 (%1$s), e WFAS v2 \u00e8 attivo.</string>
+    <string name="automation_refused_unknown">Ha opzioni che questo comando non accetta: %1$s.</string>
+    <string name="automation_refused_bad_values">Queste opzioni hanno un valore non valido: %1$s.</string>
+    <string name="automation_v3_ip_not_local">%1$s non \u00e8 un indirizzo della rete locale: i server WFAS v3 si raggiungono solo l\u00ec.</string>
+    <string name="automation_v3_no_pairs">Nessun server abbinato: abbinane uno nell\'app, prima.</string>
+    <string name="automation_v3_choose">C\'\u00e8 pi\u00f9 di un server abbinato e nessuno \u00e8 ancora stato ascoltato: indicalo con pair=.</string>
+    <string name="automation_v3_pair_unknown">Nessun server abbinato si chiama \"%1$s\".</string>
+    <string name="automation_v3_pair_ambiguous">Pi\u00f9 di un server abbinato si chiama \"%1$s\": aggiungi ip= con l\'indirizzo di quello che intendi.</string>
+    <string name="automation_v3_pair_suspect">L\'abbinamento con \"%1$s\" \u00e8 in pausa per precauzione: abbinalo di nuovo nell\'app.</string>
+    <string name="automation_v3_pair_not_there">Il server che risponde a %1$s non \u00e8 \"%2$s\": nessuna connessione.</string>
+    <string name="automation_mic_no_permission">Manca il permesso del microfono: mi connetto senza inviarlo.</string>
+    <string name="automation_pending_server">Android vuole l\'app sullo schermo per catturare l\'audio: tocca per avviare il server.</string>
+    <string name="automation_pending_connect">Android vuole l\'app sullo schermo per riprodurre e usare il microfono: tocca per connetterti.</string>
+    <string name="scripting_v3_title">Comandi WFAS v3</string>
+    <string name="scripting_v3_desc">Un server si sceglie dal suo abbinamento, mai dal solo indirizzo, e nessuna chiave va in un comando. Abbinare, rimuovere abbinamenti e decidere chi pu\u00f2 abbinarsi restano nell\'app. Le vecchie opzioni di WFAS v2 vengono rifiutate, non ignorate.</string>
+    <string name="scripting_v2_title">Comandi WFAS v2 (legacy)</string>
+    <string name="scripting_v2_desc">WFAS v2 \u00e8 attivo, quindi i comandi funzionano come prima. Una chiave in un comando viaggia in chiaro: meglio WFAS v3.</string>
+    <string name="scripting_dropped_on_load">Lasciate fuori, non accettate dal protocollo in uso: %1$s. Salva per tenere lo script senza.</string>
+    <string name="scripting_pair_last">Usato per ultimo</string>
+    <string name="scripting_pair_hint">\"Usato per ultimo\" segue il server che ascolti; un nome indica sempre quell\'abbinamento. Gli abbinamenti in pausa non sono elencati.</string>
+    <string name="scripting_pair_none">Nessun server abbinato: abbinane uno nell\'app. \"Usato per ultimo\" poi lo riprodurr\u00e0.</string>
+    <string name="scripting_needs_v2">Fatto per WFAS v2: viene rifiutato finch\u00e9 WFAS v3 \u00e8 attivo. Modificalo per farne un comando v3.</string>
+    <string name="scripting_needs_v3">Fatto per WFAS v3: viene rifiutato finch\u00e9 WFAS v2 \u00e8 attivo.</string>
     <string name="scripting_param_count">%d parametri</string>
     <string name="scripting_edit">Modifica</string>
     <string name="scripting_delete">Elimina</string>

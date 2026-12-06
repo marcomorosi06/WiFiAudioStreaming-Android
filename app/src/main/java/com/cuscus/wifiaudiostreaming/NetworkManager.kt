@@ -1809,7 +1809,9 @@ object NetworkManager {
                     // goes to its multicast group, as v3 does not hand out the
                     // addresses of its clients.
                     applyProcessNetwork()
-                    val app = SettingsDataStore(context).settingsFlow.first()
+                    // An automation command may have asked for other v3 settings
+                    // for this start only (see Wfas3Android.ServerOverride).
+                    val app = Wfas3Android.withServerOverride(SettingsDataStore(context).settingsFlow.first())
                     // WFAS turned off by the user (see WfasPolicy): only the other
                     // protocols run, as with v2.
                     val wfasWanted = WfasPolicy.enabledAnywhere()

@@ -20,8 +20,8 @@ package com.cuscus.wifiaudiostreaming.scripting
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import com.cuscus.wifiaudiostreaming.MainActivity
 import com.cuscus.wifiaudiostreaming.NetworkManager
+import com.cuscus.wifiaudiostreaming.R
 import com.cuscus.wifiaudiostreaming.data.AppSettings
 import com.cuscus.wifiaudiostreaming.data.SettingsDataStore
 import kotlinx.coroutines.CoroutineScope
@@ -33,7 +33,13 @@ import kotlinx.coroutines.withContext
 /**
  * The only broadcast entry point for commands. It has to be `exported` for
  * Tasker, MacroDroid and `adb shell am broadcast` to reach it, so nothing is
- * dispatched until [AutomationGate] has validated the token.
+ * dispatched until [AutomationIntake] has validated the token and what the
+ * command carries.
+ *
+ * Settings, USB and stop run here. Starting a server and connecting need the
+ * app in front (screen capture consent, microphone, foreground services), so
+ * they go to MainActivity through [AutomationLauncher], for WFAS v3 and v2
+ * alike.
  */
 class ScriptCommandReceiver : BroadcastReceiver() {
 
@@ -45,9 +51,8 @@ class ScriptCommandReceiver : BroadcastReceiver() {
             try {
                 val store = SettingsDataStore(appContext)
                 val settings = store.settingsFlow.first()
-                if (!AutomationGate.authorize(appContext, settings, command)) return@launch
-                // The token has done its job: it must not travel any further.
-                dispatch(appContext, store, settings, command.withToken(null))
+                val admitted = AutomationIntake.admit(appContext, settings, command) ?: return@launch
+                dispatch(appContext, store, settings, admitted)
             } finally {
                 pending.finish()
             }
@@ -65,9 +70,13 @@ class ScriptCommandReceiver : BroadcastReceiver() {
 
             ScriptActionType.SET -> ScriptExecutor.applySet(context, command)
 
-            ScriptActionType.CONNECT -> ScriptExecutor.connect(context, command)
-
             ScriptActionType.USB -> ScriptExecutor.applyUsbAction(context, command)
+
+            ScriptActionType.CONNECT -> AutomationLauncher.bringForward(
+                context,
+                AutomationGate.TrustedAction.Command(command),
+                context.getString(R.string.automation_pending_connect)
+            )
 
             ScriptActionType.TOGGLE -> {
                 if (NetworkManager.isStreamingCurrent.value) stopStreaming(context)
@@ -90,26 +99,16 @@ class ScriptCommandReceiver : BroadcastReceiver() {
         settings: AppSettings,
         command: ScriptCommand
     ) {
+        // WFAS v2 only: a v3 command cannot carry a key (ScriptPolicy).
         ScriptExecutor.persistSecurityIfPresent(store, settings, command)
         ScriptExecutor.applyLinkOverrides(settings, command, context)
-        val resolved = ScriptExecutor.resolveServerParams(settings, command)
-        if (!resolved.streamInternal && resolved.streamMic) {
-            ScriptExecutor.startServerMicOnly(context, resolved)
-        } else {
-            launchActivityForProjection(context, command)
-        }
-    }
-
-    // Internal audio needs MediaProjection consent, which only an Activity can
-    // ask for. The command is already authorised, so it travels as a single-use
-    // nonce rather than a URI: that keeps the token out of the system logs and
-    // out of any Intent.
-    private fun launchActivityForProjection(context: Context, command: ScriptCommand) {
-        val handoff = AutomationGate.issueHandoff(AutomationGate.TrustedAction.Command(command))
-        val intent = Intent(context, MainActivity::class.java).apply {
-            putExtra(AutomationGate.EXTRA_HANDOFF, handoff)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        }
-        context.startActivity(intent)
+        // Internal audio needs the screen capture consent and the microphone
+        // needs the app in front: both start from MainActivity. The command
+        // travels as a single-use nonce, never as a URI with its token.
+        AutomationLauncher.bringForward(
+            context,
+            AutomationGate.TrustedAction.Command(command),
+            context.getString(R.string.automation_pending_server)
+        )
     }
 }

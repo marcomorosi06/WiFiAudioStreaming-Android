@@ -88,6 +88,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.lifecycleScope
 import com.cuscus.wifiaudiostreaming.scripting.AutomationGate
+import com.cuscus.wifiaudiostreaming.scripting.AutomationIntake
+import com.cuscus.wifiaudiostreaming.scripting.AutomationLauncher
+import com.cuscus.wifiaudiostreaming.scripting.ScriptParams
 import com.cuscus.wifiaudiostreaming.scripting.ResolvedServerParams
 import com.cuscus.wifiaudiostreaming.scripting.ScriptActionType
 import com.cuscus.wifiaudiostreaming.scripting.ScriptCommand
@@ -106,6 +109,7 @@ class MainActivity : ComponentActivity() {
     private val pendingConnectIp = mutableStateOf<String?>(null)
     private val pendingStartServer = mutableStateOf(false)
     private val pendingStopStreaming = mutableStateOf(false)
+    private val pendingConnectLast = mutableStateOf(false)
     private val forceDonation = mutableStateOf(false)
 
     /**
@@ -169,6 +173,8 @@ class MainActivity : ComponentActivity() {
             } else {
                 viewModel.setIsStreaming(false)
                 viewModel.updateStatus(getString(R.string.capture_permission_denied))
+                // No start: the v3 settings an automation asked for it go too.
+                Wfas3Android.clearServerOverride()
             }
             pendingServerParams = null
         }
@@ -433,11 +439,17 @@ class MainActivity : ComponentActivity() {
         val handoffId = runCatching { intent.getStringExtra(AutomationGate.EXTRA_HANDOFF) }.getOrNull()
         if (handoffId != null) {
             intent.removeExtra(AutomationGate.EXTRA_HANDOFF)
-            when (val trusted = AutomationGate.consumeHandoff(handoffId)) {
+            val trusted = AutomationGate.consumeHandoff(handoffId)
+            // A command waiting behind a notice has now arrived (or expired).
+            if (trusted is AutomationGate.TrustedAction.Command || trusted == null) {
+                AutomationLauncher.clearPending(applicationContext)
+            }
+            when (trusted) {
                 is AutomationGate.TrustedAction.Command -> pendingCommand.value = trusted.command
                 is AutomationGate.TrustedAction.ConnectClient -> pendingConnectIp.value = trusted.ip
                 AutomationGate.TrustedAction.StartServer -> pendingStartServer.value = true
                 AutomationGate.TrustedAction.StopStreaming -> pendingStopStreaming.value = true
+                AutomationGate.TrustedAction.ConnectLast -> pendingConnectLast.value = true
                 null -> Unit
             }
             return
@@ -449,9 +461,8 @@ class MainActivity : ComponentActivity() {
         intent.data = null
         intent.action = null
         lifecycleScope.launch {
-            if (AutomationGate.authorize(applicationContext, command)) {
-                pendingCommand.value = command.withToken(null)
-            }
+            // The token, then what the command may carry for the protocol in use.
+            AutomationIntake.admit(applicationContext, command)?.let { pendingCommand.value = it }
         }
     }
 
@@ -549,25 +560,32 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * Runs a command that is already authorised. [external]: it came from
+     * outside the app (deep link, broadcast), so what it cannot do is told
+     * with a notice; from the Run button a toast is enough. Either way it is
+     * checked against what the protocol in use accepts (ScriptPolicy).
+     */
     @RequiresApi(Build.VERSION_CODES.O)
-    private fun executeScriptCommand(command: ScriptCommand) {
+    private fun executeScriptCommand(command: ScriptCommand, external: Boolean) {
         val settings = viewModel.appSettings.value ?: return
-        when (command.action) {
-            ScriptActionType.START_SERVER ->
-                requestServerStart(
-                    ScriptExecutor.resolveServerParams(settings, command),
-                    wfasOnly = ScriptExecutor.resolveWfasOnlyParams(settings, command)
-                )
+        val checked = AutomationIntake.checked(this, settings, command, external) ?: return
+        fun startServer() {
+            ScriptExecutor.applyV3ServerOverride(settings, checked)
+            requestServerStart(
+                ScriptExecutor.resolveServerParams(settings, checked),
+                wfasOnly = ScriptExecutor.resolveWfasOnlyParams(settings, checked)
+            )
+        }
+        when (checked.action) {
+            ScriptActionType.START_SERVER -> startServer()
 
             ScriptActionType.TOGGLE -> {
                 if (NetworkManager.isStreamingCurrent.value) {
                     ScriptExecutor.stop(this)
                     viewModel.setIsStreaming(false)
                 } else {
-                    requestServerStart(
-                        ScriptExecutor.resolveServerParams(settings, command),
-                        wfasOnly = ScriptExecutor.resolveWfasOnlyParams(settings, command)
-                    )
+                    startServer()
                 }
             }
 
@@ -577,13 +595,13 @@ class MainActivity : ComponentActivity() {
             }
 
             ScriptActionType.CONNECT ->
-                lifecycleScope.launch { ScriptExecutor.connect(this@MainActivity, command) }
+                lifecycleScope.launch { ScriptExecutor.connect(this@MainActivity, checked, external) }
 
             ScriptActionType.SET ->
-                lifecycleScope.launch { ScriptExecutor.applySet(this@MainActivity, command) }
+                lifecycleScope.launch { ScriptExecutor.applySet(this@MainActivity, checked) }
 
             ScriptActionType.USB ->
-                lifecycleScope.launch { ScriptExecutor.applyUsbAction(this@MainActivity, command) }
+                lifecycleScope.launch { ScriptExecutor.applyUsbAction(this@MainActivity, checked) }
         }
     }
 
@@ -740,9 +758,21 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        // Tile without a fixed address: with WFAS v3, the paired server used
+        // last; with v2 the app just opens, as before.
+        LaunchedEffect(pendingConnectLast.value) {
+            if (pendingConnectLast.value) {
+                pendingConnectLast.value = false
+                if (v3On) executeScriptCommand(
+                    ScriptCommand(ScriptActionType.CONNECT, mapOf(ScriptParams.PAIR to ScriptParams.PAIR_LAST)),
+                    external = false
+                )
+            }
+        }
+
         LaunchedEffect(pendingCommand.value) {
             pendingCommand.value?.let { command ->
-                executeScriptCommand(command)
+                executeScriptCommand(command, external = true)
                 pendingCommand.value = null
                 intent.data = null
                 intent.action = null
@@ -960,6 +990,16 @@ class MainActivity : ComponentActivity() {
             onWfasModeChange = viewModel::setWfasMode
         )
 
+        val v3PairsForScripts by Wfas3Android.pairs.collectAsStateWithLifecycle()
+        // The pairings are read when the screen opens: the engine may not be up yet.
+        LaunchedEffect(showScriptingScreen.value, v3On) {
+            if (showScriptingScreen.value && v3On) {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    Wfas3Android.ensure(context, currentSettings)
+                    Wfas3Android.refreshPairs()
+                }
+            }
+        }
         ScriptingScreen(
             isVisible = showScriptingScreen.value,
             scripts = scripts,
@@ -970,7 +1010,12 @@ class MainActivity : ComponentActivity() {
             onDeleteScript = viewModel::deleteScript,
             onAutomationEnabledChange = viewModel::setAutomationEnabled,
             onRegenerateToken = viewModel::regenerateAutomationToken,
-            onRunCommand = { command -> executeScriptCommand(command) }
+            onRunCommand = { command -> executeScriptCommand(command, external = false) },
+            v3 = v3On,
+            // Paused pairings are left out: a command naming one would only be refused.
+            pairNames = v3PairsForScripts.filterNot { it.suspect }
+                .map { com.cuscus.wifiaudiostreaming.scripting.V3Target.displayName(it) }
+                .distinct()
         )
 
         DisposableEffect(Unit) {

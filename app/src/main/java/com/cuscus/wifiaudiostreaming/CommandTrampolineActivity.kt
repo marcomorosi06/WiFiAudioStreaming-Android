@@ -49,6 +49,7 @@ class CommandTrampolineActivity : Activity() {
                 else AutomationGate.TrustedAction.ConnectClient(ip)
             ACTION_START_SERVER   -> AutomationGate.TrustedAction.StartServer
             ACTION_STOP_STREAMING -> AutomationGate.TrustedAction.StopStreaming
+            ACTION_CONNECT_LAST   -> AutomationGate.TrustedAction.ConnectLast
             else -> null
         }
 
@@ -58,7 +59,9 @@ class CommandTrampolineActivity : Activity() {
         } else {
             forward.putExtra(AutomationGate.EXTRA_HANDOFF, AutomationGate.issueHandoff(trusted))
             forward.addFlags(
-                if (trusted is AutomationGate.TrustedAction.ConnectClient) {
+                if (trusted is AutomationGate.TrustedAction.ConnectClient ||
+                    trusted is AutomationGate.TrustedAction.ConnectLast
+                ) {
                     // Connect starts from a clean screen, as it did before.
                     Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
                 } else {
@@ -80,6 +83,8 @@ class CommandTrampolineActivity : Activity() {
         const val ACTION_CONNECT_CLIENT = "com.cuscus.wifiaudiostreaming.internal.CONNECT_CLIENT"
         const val ACTION_START_SERVER   = "com.cuscus.wifiaudiostreaming.internal.START_SERVER"
         const val ACTION_STOP_STREAMING = "com.cuscus.wifiaudiostreaming.internal.STOP_STREAMING"
+        /** The client tile without a fixed address (WFAS v3: the server used last). */
+        const val ACTION_CONNECT_LAST   = "com.cuscus.wifiaudiostreaming.internal.CONNECT_LAST"
         const val EXTRA_CLIENT_IP = "CONNECT_CLIENT_IP"
     }
 }

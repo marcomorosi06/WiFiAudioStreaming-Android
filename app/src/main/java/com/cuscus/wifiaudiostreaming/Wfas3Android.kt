@@ -783,9 +783,55 @@ object Wfas3Android : Wfas3Listener {
         }
     }
 
-    fun refreshPairs() { pairs.value = engine?.pairs() ?: emptyList() }
+    fun refreshPairs() {
+        val e = engine
+        pairs.value = e?.pairs() ?: emptyList()
+        // "The server used last" names a slot. When that pairing is gone (removed,
+        // or a guest forgotten), the slot can be given to the next device paired:
+        // "last" must not move to a device that was never used. Read from the
+        // settings already loaded, never blocking here.
+        val last = app?.v3LastPair ?: return
+        if (e != null && last >= 0 && pairs.value.none { it.slot == last }) rememberLastPair(-1)
+    }
 
     // -- server ---------------------------------------------------------------
+
+    /**
+     * The v3 settings of one server start asked by an automation command: they
+     * hold for that start only, as the parameters of a v2 start do, and never
+     * touch the saved settings. Taken by the next start; gone after a while
+     * when that start does not come (consent refused, command dropped).
+     */
+    class ServerOverride(
+        val codec: String?,
+        val opusKbps: Int?,
+        val opusFrame: Int?,
+        val latencyMs: Int?,
+        val sync: Boolean?,
+    ) {
+        internal val expiresAt = android.os.SystemClock.elapsedRealtime() + 120_000L
+        val isEmpty: Boolean get() = codec == null && opusKbps == null && opusFrame == null && latencyMs == null && sync == null
+    }
+
+    @Volatile private var serverOverride: ServerOverride? = null
+
+    fun setServerOverride(o: ServerOverride?) { serverOverride = o?.takeUnless { it.isEmpty } }
+
+    fun clearServerOverride() { serverOverride = null }
+
+    /** [app] with the pending override applied, which is used up. */
+    fun withServerOverride(app: AppSettings): AppSettings {
+        val o = serverOverride ?: return app
+        serverOverride = null
+        if (android.os.SystemClock.elapsedRealtime() > o.expiresAt) return app
+        return app.copy(
+            v3Codec = o.codec ?: app.v3Codec,
+            v3OpusKbps = o.opusKbps ?: app.v3OpusKbps,
+            v3OpusFrameSamples = o.opusFrame ?: app.v3OpusFrameSamples,
+            v3LatencyMs = o.latencyMs ?: app.v3LatencyMs,
+            v3Sync = o.sync ?: app.v3Sync,
+        )
+    }
 
     fun startServer(context: Context, app: AppSettings, multicast: Boolean): Wfas3Server? {
         val e = ensure(context, app) ?: return null
@@ -1184,6 +1230,7 @@ object Wfas3Android : Wfas3Listener {
             failure.value = null
             pairs.value = emptyList()
             notices.value = emptyList()
+            rememberLastPair(-1)
             return ok
         }
     }

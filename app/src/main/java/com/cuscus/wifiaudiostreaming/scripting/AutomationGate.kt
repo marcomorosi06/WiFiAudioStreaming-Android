@@ -59,6 +59,11 @@ object AutomationGate {
     internal const val MAX_FAILURES_PER_WINDOW = 8
     private const val NOTICE_INTERVAL_MS = 30_000L
     private const val HANDOFF_TTL_MS = 60_000L
+    /**
+     * A handoff behind a notification waits for a tap: long enough to see it,
+     * short enough that a forgotten one does not run hours later.
+     */
+    const val PENDING_HANDOFF_TTL_MS = 5 * 60_000L
 
     private val lock = Any()
     private var windowStartedAt = 0L
@@ -129,6 +134,11 @@ object AutomationGate {
         object StartServer : TrustedAction
         /** Stop from a tile, widget or shortcut. */
         object StopStreaming : TrustedAction
+        /**
+         * The client tile without a fixed address: with WFAS v3 it plays the
+         * paired server used last; with v2 it only opens the app.
+         */
+        object ConnectLast : TrustedAction
     }
 
     /**
@@ -139,11 +149,16 @@ object AutomationGate {
      * expose it to the system logs, so the already-authorised action stays in
      * memory and only a single-use nonce travels, which expires on its own.
      */
-    fun issueHandoff(action: TrustedAction): String {
+    fun issueHandoff(action: TrustedAction, ttlMs: Long = HANDOFF_TTL_MS): String {
         purgeExpiredHandoffs()
         val id = UUID.randomUUID().toString()
-        handoffs[id] = Handoff(action, SystemClock.elapsedRealtime() + HANDOFF_TTL_MS)
+        handoffs[id] = Handoff(action, SystemClock.elapsedRealtime() + ttlMs.coerceIn(1_000L, PENDING_HANDOFF_TTL_MS))
         return id
+    }
+
+    /** Withdraws a handoff that was not used, e.g. one replaced by a newer one. */
+    fun revokeHandoff(id: String?) {
+        if (id != null) handoffs.remove(id)
     }
 
     fun consumeHandoff(id: String?): TrustedAction? {

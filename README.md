@@ -44,7 +44,7 @@ This application allows you to send your phone's audio to any device on the loca
 * **Multi-Protocol Architecture**: Stream using the native low-latency protocol (**WFAS v3**, or **WFAS v2** as legacy), standard **RTP** for external media players, **HTTP** to listen directly from any web browser (Chrome, Safari, Smart TVs), **DLNA/UPnP** to push audio to AV receivers and smart TVs with no app on the receiving end, or **Snapcast** to drive a synchronised multiroom setup.
 * **WFAS v2 (legacy) Password Protection & Encryption**: WFAS v2 is off by default and can be turned back on in the settings for devices that do not have v3 yet (only one of the two is on at a time); the app explains the difference first, marks v2 servers with a small badge and tells you before connecting to one. With v2 you choose who can connect with **Off**, **Ask**, or **Key** authorization modes. In Key mode, the client proves it knows the shared password through a mutual HMAC-SHA256 challenge-response (the password itself never touches the wire), and the same key derives per-session **ChaCha20-Poly1305** encryption — on by default — so every audio packet is sealed and authenticated end-to-end, on both unicast and multicast, no PKI required. See [`WFAS_PROTOCOL.md`](WFAS_PROTOCOL.md). The key, QR pairing and encryption protect **WFAS only**: RTP, HTTP, DLNA and Snapcast carry the same audio without either, so with a key set and one of them enabled the app asks before starting the server.
 * **Smart Auto-Connect**: The app can automatically connect to prioritized IP addresses as soon as they are detected on the network, even in the background.
-* **Automation & Scripting**: Trigger the app from the outside via home-screen shortcuts, deep links (`wifiaudio://`), or broadcast intents (Tasker, MacroDroid, NFC tags). Save full server/client configurations as named, one-tap presets. External commands are refused until you enable them in *Automation & Scripting*, and once enabled every command coming from outside the app must carry a per-install secret token, shown on that same screen — the URIs and commands generated there already include it, so no other app on the device can drive the streaming. The token is sealed with an Android Keystore key that never leaves the device, and is excluded from cloud backup and device-to-device transfer, so it stays bound to the phone that generated it.
+* **Automation & Scripting**: Trigger the app from the outside via home-screen shortcuts, deep links (`wifiaudio://`), or broadcast intents (Tasker, MacroDroid, NFC tags). Save full server/client configurations as named, one-tap presets. External commands are refused until you enable them in *Automation & Scripting*, and once enabled every command coming from outside the app must carry a per-install secret token, shown on that same screen — the URIs and commands generated there already include it, so no other app on the device can drive the streaming. The token is sealed with an Android Keystore key that never leaves the device, and is excluded from cloud backup and device-to-device transfer, so it stays bound to the phone that generated it. See [Automation commands](#automation-commands) below.
 * **Widgets & Quick Settings**: Control your server or client directly from your home screen using Material You widgets, or use the Quick Settings tiles in your notification shade for instant access.
 * **Internal Audio Streaming**: Stream your device's internal audio (apps, games, music) to other devices (requires Android 10+).  
 * **Automatic & Smart Manual Discovery**: With WFAS v3 a client finds the servers it is paired with by itself, with probes only those servers recognise. WFAS v2 servers are found via a UDP multicast beacon (group `239.255.0.1`, port `9091`), and the device list badges each server as Multicast/Unicast and whether it is encrypted or requires a key. If entering an IP manually, the app automatically detects if the host is using Unicast or Multicast.
@@ -122,6 +122,39 @@ Turn your computer into a wireless audio transmitter, receiver, or web server.
 3. Select a server from the list to connect. If it's password-protected, you'll be prompted for the key.  
 4. **Fallback (Manual IP)**: If your router blocks discovery, type the server's IP address into the manual input field. The app will automatically configure the correct connection mode.
 5. If the server is already streaming to someone else in Unicast, the app reports *"That server is already streaming to another device"* right away and returns to the list.
+
+---
+
+## Automation commands
+
+Commands reach the app as a URI (`wifiaudio://<action>?<options>&token=<token>`, for NFC tags, links and automation apps) or as a broadcast (`am broadcast -a com.cuscus.wifiaudiostreaming.action.<ACTION> -n com.cuscus.wifiaudiostreaming/.scripting.ScriptCommandReceiver -e <option> <value> ... -e token <token>`). *Automation & Scripting* in the app builds both, token included, and keeps a library of saved commands. A command without the right token is refused, and so is every command while automation is off.
+
+Actions: `server` (start the server), `connect`, `stop`, `toggle` (stop if streaming, otherwise start the server), `set` (change saved settings), `usb`.
+
+**With WFAS v3 (default)**
+
+| Action | Options |
+|---|---|
+| `server`, `toggle` | `internal`, `mic`, `samplerate`, `channels`, `buffer`, `multicast`, `codec` (`pcm`/`opus`), `opuskbps` (32-510), `opusframe` (120/240/480/960), `latency` (20-1000 ms), `sync`, `rtp`, `rtpport`, `http`, `httpport`, `snapcast`, `snapcastport`, `snapcastctrlport`, `snapcastcodec`, `iface`, `usb`, `usblatency`, `wfasmode` |
+| `connect` | `pair` (the name of a paired server as the app shows it, or `last`; default `last`), `ip` (optional, local network only), `clientmic`, `usb`, `usblatency` |
+| `set` | `internal`, `mic`, `samplerate`, `channels`, `buffer`, `multicast`, `codec`, `opuskbps`, `opusframe`, `latency`, `sync`, `rtp`, `rtpport`, `http`, `httpport`, `httpsafari`, `iface`, `clientip`, `clientmic`, `autoconnect`, `connsound`, `discsound`, `usb`, `usblatency`, `wfasmode` |
+| `usb` | `usb`, `usblatency`, `wfasmode` |
+| `stop` | none |
+
+The stream options of `server` (`codec`, `opuskbps`, `opusframe`, `latency`, `sync`) hold for that start only; `set` saves them.
+
+What a v3 command never does, by design:
+* Choose a server by address alone. A server is chosen by its pairing; `ip` only tells where to look, must be on the local network, and the server answering there must be the one named. A name that matches more than one pairing, a paused pairing, or several pairings with none named and none played yet: the command is refused, it never guesses.
+* Carry a secret. There is no key, code or PIN option.
+* Pair, remove a pairing, change what a pairing may do, open the server to new devices, change whether pairing asks first, or switch the app to WFAS v2. Those stay in the app, in front of you.
+
+A v3 command with a WFAS v2 option (`port`, `micport`, `authmode`, `authkey`), an option that its action does not take, an unknown option or a value out of range is refused as a whole, never run in part, with a notice that names the options (never their values). Extras with a dot in their name (`android.intent.extra.*`, an automation app's own) are ignored.
+
+Starting a server and connecting need the app on screen (screen capture consent, microphone, foreground services): commands that arrive in the background open it, and when Android does not allow that, a notice waits for one tap. It expires after five minutes. Notices show only their title on the lock screen.
+
+**With WFAS v2 (legacy)**
+
+While WFAS v2 is on, commands work as they always did, including `ip`, `port`, `micport`, `authmode` and `authkey`; a value out of range reads as absent and the saved setting stands. A v2 command that carries WFAS v3 options is refused. A key in a command travels in clear text wherever the command goes (an NFC tag, a shared link): prefer WFAS v3.
 
 ---
 

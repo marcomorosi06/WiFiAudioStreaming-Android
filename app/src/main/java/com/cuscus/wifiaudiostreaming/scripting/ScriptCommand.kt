@@ -73,6 +73,22 @@ object ScriptParams {
     const val SNAPCASTCODEC = "snapcastcodec"
     const val WFASMODE = "wfasmode"
 
+    // WFAS v3. A v3 server is reached by its pairing, never by an address
+    // alone, and its stream is described by the v3 settings, not by v2 ports.
+    /** A paired server: its name as shown in the app, or "last". */
+    const val PAIR = "pair"
+    /** "pcm" or "opus". */
+    const val CODEC = "codec"
+    const val OPUSKBPS = "opuskbps"
+    const val OPUSFRAME = "opusframe"
+    /** The v3 latency in milliseconds (20..1000). */
+    const val LATENCY = "latency"
+    /** Synchronised playback across clients. */
+    const val SYNC = "sync"
+
+    /** The value of [PAIR] that names the server used last. */
+    const val PAIR_LAST = "last"
+
     // Not a streaming parameter but the credential that authorises commands from
     // outside the process. Deliberately kept out of ALL, so no executor can
     // mistake it for a setting and no saved script carries it along.
@@ -86,8 +102,16 @@ object ScriptParams {
         RTP, RTPPORT, HTTP, HTTPPORT, HTTPSAFARI, IFACE, IP, CLIENTMIC, CLIENTIP,
         AUTOCONNECT, CONNSOUND, DISCSOUND, MODE, AUTHMODE, AUTHKEY,
         USB, USBLATENCY, WFASMODE,
-        SNAPCAST, SNAPCASTPORT, SNAPCASTCTRLPORT, SNAPCASTCODEC
+        SNAPCAST, SNAPCASTPORT, SNAPCASTCTRLPORT, SNAPCASTCODEC,
+        PAIR, CODEC, OPUSKBPS, OPUSFRAME, LATENCY, SYNC
     )
+
+    // What a single command may carry. Anything beyond is not a setting
+    // someone typed: it is dropped at the door, before it can reach storage.
+    const val MAX_PARAMS = 48
+    const val MAX_VALUE_LENGTH = 256
+    const val MAX_TOKEN_LENGTH = 256
+    private const val MAX_PAIR_NAME = 64
 
     fun parseBool(value: String?): Boolean? {
         return when (value?.lowercase()?.trim()) {
@@ -123,12 +147,69 @@ object ScriptParams {
 
     fun parseAddress(value: String?): String? =
         value?.trim()?.takeIf { NetAddr.isLiteralAddress(it) }
+
+    // The interface name is stored and later matched against the system's
+    // interfaces: only the shape of a real name, or "Auto".
+    private val IFACE_NAME = Regex("[A-Za-z0-9._:-]{1,32}")
+
+    fun parseIface(value: String?): String? =
+        value?.trim()?.takeIf { it.equals("Auto", ignoreCase = true) || IFACE_NAME.matches(it) }
+            ?.let { if (it.equals("Auto", ignoreCase = true)) "Auto" else it }
+
+    /** A pairing as named in the app, or [PAIR_LAST]. No control characters. */
+    fun parsePairRef(value: String?): String? {
+        val v = value?.trim() ?: return null
+        if (v.isEmpty() || v.length > MAX_PAIR_NAME) return null
+        if (v.any { it.isISOControl() }) return null
+        return if (v.equals(PAIR_LAST, ignoreCase = true)) PAIR_LAST else v
+    }
+
+    fun parseCodec(value: String?): String? =
+        value?.trim()?.lowercase()?.takeIf { it == "pcm" || it == "opus" }
+
+    fun parseOpusKbps(value: String?): Int? = parseInt(value)?.takeIf { it in 32..510 }
+
+    fun parseOpusFrame(value: String?): Int? = parseInt(value)?.takeIf { it in setOf(120, 240, 480, 960) }
+
+    fun parseV3Latency(value: String?): Int? = parseInt(value)?.takeIf { it in 20..1000 }
+
+    /**
+     * True when [value] is acceptable for [key]. Keys without a validator of
+     * their own are free text bounded by [MAX_VALUE_LENGTH].
+     */
+    fun isValid(key: String, value: String?): Boolean = when (key) {
+        INTERNAL, MIC, MULTICAST, RTP, HTTP, HTTPSAFARI, CLIENTMIC, AUTOCONNECT,
+        CONNSOUND, DISCSOUND, USB, SNAPCAST, SYNC -> parseBool(value) != null
+        SAMPLERATE -> parseSampleRate(value) != null
+        CHANNELS -> parseChannels(value) != null
+        BUFFER -> parseBuffer(value) != null
+        PORT -> parsePort(value) != null
+        MICPORT, RTPPORT, HTTPPORT, SNAPCASTPORT, SNAPCASTCTRLPORT -> parseBindPort(value) != null
+        IP, CLIENTIP -> parseAddress(value) != null
+        IFACE -> parseIface(value) != null
+        USBLATENCY -> parseLatency(value) != null
+        PAIR -> parsePairRef(value) != null
+        CODEC -> parseCodec(value) != null
+        OPUSKBPS -> parseOpusKbps(value) != null
+        OPUSFRAME -> parseOpusFrame(value) != null
+        LATENCY -> parseV3Latency(value) != null
+        // The spellings ScriptExecutor.resolveWfasMode understands.
+        WFASMODE -> value?.trim()?.lowercase()?.replace("_", "-") in
+            setOf("always", "not-on-usb", "notonusb", "offonusb", "off")
+        else -> !value.isNullOrBlank() && value.length <= MAX_VALUE_LENGTH
+    }
 }
 
 data class ScriptCommand(
     val action: ScriptActionType,
     val params: Map<String, String> = emptyMap(),
-    val token: String? = null
+    val token: String? = null,
+    /**
+     * Names (never values) of what arrived but is not a parameter, or was
+     * over the limits. A v3 command carrying any is refused, so that a typo
+     * does not run as something else; v2 keeps ignoring them, as it did.
+     */
+    val rejectedKeys: List<String> = emptyList()
 ) {
 
     fun toUri(): String {
@@ -170,24 +251,82 @@ data class ScriptCommand(
     fun buffer(): Int? = ScriptParams.parseBuffer(params[ScriptParams.BUFFER])
     fun latency(): Int? = ScriptParams.parseLatency(params[ScriptParams.USBLATENCY])
     fun channels(): String? = ScriptParams.parseChannels(params[ScriptParams.CHANNELS])
+    fun iface(): String? = ScriptParams.parseIface(params[ScriptParams.IFACE])
+    fun pairRef(): String? = ScriptParams.parsePairRef(params[ScriptParams.PAIR])
+    fun codec(): String? = ScriptParams.parseCodec(params[ScriptParams.CODEC])
+    fun opusKbps(): Int? = ScriptParams.parseOpusKbps(params[ScriptParams.OPUSKBPS])
+    fun opusFrame(): Int? = ScriptParams.parseOpusFrame(params[ScriptParams.OPUSFRAME])
+    fun v3Latency(): Int? = ScriptParams.parseV3Latency(params[ScriptParams.LATENCY])
+
+    /**
+     * The URI to show on screen: the token and a v2 key are masked, so a
+     * glance or a screenshot does not give them away. Copying and sharing
+     * use [toUri], which carries them.
+     */
+    fun toDisplayUri(): String {
+        val masked = copy(
+            params = params.mapValues { (k, v) -> if (k == ScriptParams.AUTHKEY && v.isNotBlank()) MASK else v },
+            token = token?.takeIf { it.isNotBlank() }?.let { MASK }
+        )
+        return masked.toUri()
+    }
+
+    /** The adb command to show on screen, masked like [toDisplayUri]. */
+    fun toDisplayAdbCommand(packageName: String): String = copy(
+        params = params.mapValues { (k, v) -> if (k == ScriptParams.AUTHKEY && v.isNotBlank()) MASK else v },
+        token = token?.takeIf { it.isNotBlank() }?.let { MASK }
+    ).toAdbCommand(packageName)
 
     companion object {
         const val SCHEME = "wifiaudio"
         const val ACTION_PREFIX = "com.cuscus.wifiaudiostreaming.action."
+        // Characters a URI keeps as they are, so the mask reads as a mask.
+        private const val MASK = "****"
+
+        /**
+         * Keeps only known parameters within the limits; the names of the
+         * rest go to [rejectedKeys]. Shared by URIs and broadcasts, so both
+         * doors accept exactly the same thing.
+         */
+        internal fun build(
+            action: ScriptActionType,
+            raw: List<Pair<String, String?>>,
+            rawToken: String?
+        ): ScriptCommand {
+            val params = mutableMapOf<String, String>()
+            val rejected = mutableListOf<String>()
+            for ((rawKey, rawValue) in raw) {
+                val key = rawKey.trim().lowercase()
+                if (key == ScriptParams.TOKEN) continue
+                // Namespaced extras (android.intent.extra.*, a sender's own)
+                // are added by the system or the automation app: not ours to
+                // read, and not a reason to refuse the command.
+                if (key.contains('.')) continue
+                val value = rawValue?.trim()
+                if (value.isNullOrEmpty()) continue
+                val shownKey = key.take(32).filter { it.isLetterOrDigit() || it == '_' || it == '-' }
+                when {
+                    key !in ScriptParams.ALL -> rejected += shownKey
+                    value.length > ScriptParams.MAX_VALUE_LENGTH -> rejected += key
+                    params.size >= ScriptParams.MAX_PARAMS -> rejected += key
+                    else -> params[key] = value
+                }
+            }
+            val token = rawToken?.trim()?.takeIf { it.isNotEmpty() && it.length <= ScriptParams.MAX_TOKEN_LENGTH }
+            return ScriptCommand(action, params, token, rejected.distinct().take(8))
+        }
 
         fun fromUri(uri: Uri): ScriptCommand? {
             val action = ScriptActionType.fromId(uri.host ?: uri.authority) ?: return null
-            val params = mutableMapOf<String, String>()
             var token: String? = null
+            val raw = mutableListOf<Pair<String, String?>>()
             val names = runCatching { uri.queryParameterNames }.getOrNull().orEmpty()
             for (key in names) {
                 val value = runCatching { uri.getQueryParameter(key) }.getOrNull()
-                if (value.isNullOrBlank()) continue
-                val normalized = key.lowercase()
-                if (normalized == ScriptParams.TOKEN) token = value.trim()
-                else params[normalized] = value
+                if (key.trim().lowercase() == ScriptParams.TOKEN) token = value
+                else raw += key to value
             }
-            return ScriptCommand(action, params, token)
+            return build(action, raw, token)
         }
 
         fun fromIntent(intent: Intent): ScriptCommand? {
@@ -198,18 +337,28 @@ data class ScriptCommand(
             val rawAction = intent.action ?: return null
             if (!rawAction.startsWith(ACTION_PREFIX)) return null
             val action = ScriptActionType.fromName(rawAction.removePrefix(ACTION_PREFIX)) ?: return null
-            val params = mutableMapOf<String, String>()
             var token: String? = null
+            val raw = mutableListOf<Pair<String, String?>>()
             val extras = runCatching { intent.extras }.getOrNull()
             if (extras != null) {
-                for (key in ScriptParams.ALL) {
-                    val value = runCatching { extras.get(key)?.toString() }.getOrNull()
-                    if (!value.isNullOrBlank()) params[key] = value
+                // Reading one extra unparcels the whole bundle: a malformed one
+                // fails here, and the command is simply not understood.
+                val keys = runCatching { extras.keySet().toList() }.getOrNull() ?: return null
+                for (key in keys.take(ScriptParams.MAX_PARAMS * 2)) {
+                    // Only plain values: a parcelable or a bundle is not a setting.
+                    val value = runCatching {
+                        @Suppress("DEPRECATION")
+                        when (val v = extras.get(key)) {
+                            is String -> v
+                            is Boolean, is Int, is Long -> v.toString()
+                            else -> null
+                        }
+                    }.getOrNull()
+                    if (key.trim().lowercase() == ScriptParams.TOKEN) token = value
+                    else raw += key to value
                 }
-                token = runCatching { extras.get(ScriptParams.TOKEN)?.toString() }
-                    .getOrNull()?.trim()?.takeIf { it.isNotBlank() }
             }
-            return ScriptCommand(action, params, token)
+            return build(action, raw, token)
         }
     }
 }

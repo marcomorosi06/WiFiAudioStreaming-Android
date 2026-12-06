@@ -256,6 +256,14 @@ object Changelog {
                         "When the HTTP stream is on, the server shows a QR code with its address. Anyone on the same Wi-Fi scans it with the camera and listens in the browser, with no app and nothing to type. Tap the code for a plain version, or share the link. If the link opens only on this phone (it happens with a VPN on), the HTTP settings can make it use the Wi-Fi address.",
                         "Quando lo stream HTTP \u00e8 attivo, il server mostra un QR code con il suo indirizzo. Chiunque sia sulla stessa rete Wi-Fi lo inquadra con la fotocamera e ascolta nel browser, senza app e senza digitare nulla. Tocca il codice per la versione semplice, oppure condividi il link. Se il link si apre solo su questo telefono (succede con una VPN attiva), nelle impostazioni HTTP puoi fargli usare l'indirizzo Wi-Fi."
                     )
+                ),
+                ChangelogItem(
+                    icon = Icons.Filled.Shield,
+                    title = Bilingual("Automation for WFAS v3", "Automazione per WFAS v3"),
+                    body = Bilingual(
+                        "Links, NFC tags and broadcast commands now speak WFAS v3. A server is chosen by its pairing (pair=last or its name), never by an address alone, and no key goes into a command; codec, bitrate, latency and sync can be set for one start. Pairing, removing pairings, who may pair and switching to WFAS v2 stay in the app. A v3 command with an option it does not take is refused as a whole, with a notice that says why. When Android keeps the app from coming forward by itself, a notice waits for a tap instead. Tokens and keys are masked on screen. Without a fixed address, the client tile plays the server used last. WFAS v2 commands keep working while WFAS v2 is on.",
+                        "Link, tag NFC e comandi broadcast ora parlano WFAS v3. Un server si sceglie dal suo abbinamento (pair=last o il suo nome), mai dal solo indirizzo, e nessuna chiave va in un comando; codec, bitrate, latenza e sincronizzazione si possono scegliere per un singolo avvio. Abbinare, rimuovere abbinamenti, decidere chi pu\u00f2 abbinarsi e passare a WFAS v2 restano nell'app. Un comando v3 con un'opzione che non accetta viene rifiutato per intero, con un avviso che dice perch\u00e9. Quando Android non lascia venire avanti l'app da sola, un avviso aspetta un tocco. Token e chiavi sono mascherati sullo schermo. Senza un indirizzo fisso, il riquadro del client riproduce il server usato per ultimo. I comandi WFAS v2 continuano a funzionare finch\u00e9 WFAS v2 \u00e8 attivo."
+                    )
                 )
             )
         ),

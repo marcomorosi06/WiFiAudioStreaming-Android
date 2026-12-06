@@ -31,9 +31,15 @@ import com.cuscus.wifiaudiostreaming.Wfas3Android
 import com.cuscus.wifiaudiostreaming.Wfas3Settings
 import com.cuscus.wifiaudiostreaming.R
 import com.cuscus.wifiaudiostreaming.ServerInfo
+import com.cuscus.wifiaudiostreaming.NetAddr
 import com.cuscus.wifiaudiostreaming.data.AppSettings
 import com.cuscus.wifiaudiostreaming.data.SettingsDataStore
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 
 object ScriptExecutor {
 
@@ -119,7 +125,7 @@ object ScriptExecutor {
             bufferSize = command.buffer() ?: settings.bufferSize,
             isMulticast = multicast,
             streamingPort = command.bindPort(ScriptParams.PORT) ?: settings.streamingPort,
-            networkInterface = command.str(ScriptParams.IFACE) ?: settings.networkInterface,
+            networkInterface = command.iface() ?: settings.networkInterface,
             rtpEnabled = rtpEnabled,
             rtpPort = command.bindPort(ScriptParams.RTPPORT) ?: settings.rtpPort,
             httpEnabled = httpEnabled,
@@ -220,11 +226,44 @@ object ScriptExecutor {
         NetworkManager.isStreamingCurrent.value = false
     }
 
+    /**
+     * The v3 settings a server command asks for, for that start only
+     * ([Wfas3Android.ServerOverride]). Nothing with WFAS v2.
+     */
+    fun applyV3ServerOverride(settings: AppSettings, command: ScriptCommand) {
+        if (!Wfas3Settings.isV3(settings)) {
+            Wfas3Android.clearServerOverride()
+            return
+        }
+        Wfas3Android.setServerOverride(
+            Wfas3Android.ServerOverride(
+                codec = command.codec(),
+                opusKbps = command.opusKbps(),
+                opusFrame = command.opusFrame(),
+                latencyMs = command.v3Latency(),
+                sync = command.bool(ScriptParams.SYNC),
+            )
+        )
+    }
+
+    /**
+     * Connects as a client. Runs with the app in front (MainActivity), on the
+     * main thread: it may stop what is streaming and start a service.
+     * [external]: the command came from outside the app, so refusals are
+     * told with a notice rather than a toast.
+     */
     @SuppressLint("MissingPermission")
-    suspend fun connect(context: Context, command: ScriptCommand) {
+    suspend fun connect(context: Context, command: ScriptCommand, external: Boolean = false) {
         val store = SettingsDataStore(context.applicationContext)
         val settings = store.settingsFlow.first()
         applyLinkOverrides(settings, command, context)
+        val clientMic = command.bool(ScriptParams.CLIENTMIC) ?: settings.sendClientMicrophone
+
+        if (Wfas3Settings.isV3(settings)) {
+            connectV3(context, settings, command, clientMic, external)
+            return
+        }
+
         val wantsUsb = command.bool(ScriptParams.USB) == true
         // An address that is not an address is not a target: rejecting it here
         // keeps a malformed value from reaching the socket layer, and keeps a name
@@ -234,29 +273,6 @@ object ScriptExecutor {
             ?: (if (wantsUsb) resolveUsbPeer() else null)
             ?: return
         val port = command.port(ScriptParams.PORT) ?: settings.streamingPort
-        val clientMic = command.bool(ScriptParams.CLIENTMIC) ?: settings.sendClientMicrophone
-
-        if (Wfas3Settings.isV3(settings)) {
-            // WFAS v3: a paired server at that address is reached with v3. A v2
-            // server is never joined without the confirmation the app asks for.
-            // The probes and the wait run off the main thread.
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                val addr = runCatching { java.net.InetAddress.getByName(ip) }.getOrNull()
-                val found = if (addr != null) Wfas3Android.locate(context.applicationContext, 3000L, addr) else emptyMap()
-                val hit = found.entries.firstOrNull { it.value.sameHost(addr) }
-                if (hit == null) {
-                    NetworkManager.connectionStatus.value = context.getString(R.string.w3_script_v2_refused, ip)
-                } else {
-                    val clientIntent = Intent(context, ClientService::class.java)
-                    context.startService(clientIntent)
-                    if (!Wfas3Android.connect(context.applicationContext, settings.copy(sendClientMicrophone = clientMic), hit.key, hit.value, clientMic)) {
-                        context.stopService(clientIntent)
-                        NetworkManager.connectionStatus.value = Wfas3Android.failureText(context)
-                    }
-                }
-            }
-            return
-        }
 
         NetworkManager.connectionStatus.value = "Detecting mode for $ip..."
         val known = NetworkManager.discoveredDevices.value.values.find { it.ip == ip }
@@ -275,7 +291,7 @@ object ScriptExecutor {
             bufferSize = command.buffer() ?: settings.bufferSize,
             sendMicrophone = clientMic,
             micPort = command.bindPort(ScriptParams.MICPORT) ?: settings.micPort,
-            networkInterfaceName = command.str(ScriptParams.IFACE) ?: settings.networkInterface,
+            networkInterfaceName = command.iface() ?: settings.networkInterface,
             connectionSoundEnabled = command.bool(ScriptParams.CONNSOUND) ?: settings.connectionSoundEnabled,
             disconnectionSoundEnabled = command.bool(ScriptParams.DISCSOUND) ?: settings.disconnectionSoundEnabled,
             onServerDisconnected = {
@@ -283,6 +299,91 @@ object ScriptExecutor {
                 context.stopService(Intent(context, ClientService::class.java))
             }
         )
+    }
+
+    /**
+     * WFAS v3: the server is chosen by its pairing (see [V3Target]), never by
+     * an address alone. With [ScriptParams.IP] the probes also go to that
+     * address, which must be on the local network; the server answering there
+     * must be the one named, when one is named. Without it the client looks
+     * for the server by itself, as when connecting from the app, until it is
+     * stopped.
+     */
+    private suspend fun connectV3(
+        context: Context,
+        settings: AppSettings,
+        command: ScriptCommand,
+        clientMic: Boolean,
+        external: Boolean
+    ) {
+        val app = context.applicationContext
+        fun refuse(text: String) = AutomationNotices.refused(app, text, external)
+
+        val ipHint = command.address(ScriptParams.IP)
+        if (ipHint != null && !NetAddr.isLocalScope(ipHint)) {
+            refuse(app.getString(R.string.automation_v3_ip_not_local, NetAddr.display(ipHint)))
+            return
+        }
+
+        val engineReady = withContext(Dispatchers.IO) { Wfas3Android.ensure(app, settings) != null }
+        if (!engineReady) {
+            refuse(Wfas3Android.failureText(app))
+            return
+        }
+        Wfas3Android.refreshPairs()
+        val target = V3Target.resolve(Wfas3Android.pairs.value, settings.v3LastPair, command.pairRef())
+        val named = command.pairRef()?.takeIf { it != ScriptParams.PAIR_LAST }
+        val found = when (target) {
+            is V3Target.Found -> target
+            V3Target.NoPairs -> return refuse(app.getString(R.string.automation_v3_no_pairs))
+            V3Target.Choose -> {
+                // No name and no "last": the address alone may still settle it.
+                if (ipHint == null) return refuse(app.getString(R.string.automation_v3_choose))
+                null
+            }
+            is V3Target.Unknown -> return refuse(app.getString(R.string.automation_v3_pair_unknown, target.name))
+            is V3Target.Ambiguous -> return refuse(app.getString(R.string.automation_v3_pair_ambiguous, target.name))
+            is V3Target.Suspect -> return refuse(app.getString(R.string.automation_v3_pair_suspect, target.name))
+        }
+
+        var slot = found?.slot ?: -1
+        var at: com.cuscus.wifiaudiostreaming.wfas3.Wfas3Addr? = null
+        if (ipHint != null) {
+            NetworkManager.connectionStatus.value = app.getString(R.string.w3_manual_looking, NetAddr.display(ipHint))
+            val hit = withContext(Dispatchers.IO) {
+                val addr = runCatching { java.net.InetAddress.getByName(ipHint) }.getOrNull()
+                if (addr == null) null
+                else Wfas3Android.locate(app, 3000L, addr).entries.firstOrNull { it.value.sameHost(addr) }
+            }
+            if (hit == null) {
+                refuse(app.getString(R.string.w3_script_v2_refused, NetAddr.display(ipHint)))
+                return
+            }
+            // A name was given: the server at that address must be that one.
+            if (named != null && found != null && hit.key != found.slot) {
+                refuse(app.getString(R.string.automation_v3_pair_not_there, NetAddr.display(ipHint), found.name))
+                return
+            }
+            slot = hit.key
+            at = hit.value
+        }
+        if (slot < 0) return refuse(app.getString(R.string.automation_v3_choose))
+
+        // The phone is a client from now on: what it was streaming stops first.
+        if (NetworkManager.isStreamingCurrent.value || NetworkManager.isServerStreaming) stop(app)
+        if (clientMic && ContextCompat.checkSelfPermission(app, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            AutomationNotices.refused(app, app.getString(R.string.automation_mic_no_permission), external)
+        }
+
+        val clientIntent = Intent(app, ClientService::class.java)
+        app.startService(clientIntent)
+        val ok = withContext(Dispatchers.IO) {
+            Wfas3Android.connect(app, settings.copy(sendClientMicrophone = clientMic), slot, at, clientMic)
+        }
+        if (!ok) {
+            app.stopService(clientIntent)
+            NetworkManager.connectionStatus.value = Wfas3Android.failureText(app)
+        }
     }
 
     suspend fun applySet(context: Context, command: ScriptCommand) {
@@ -319,7 +420,8 @@ object ScriptExecutor {
             store.saveHttpSettings(httpPort ?: s.httpPort, httpSafari ?: s.httpSafariMode)
         }
 
-        command.str(ScriptParams.IFACE)?.let { store.saveNetworkInterface(it) }
+        // Only the shape of an interface name, or "Auto", is stored.
+        command.iface()?.let { store.saveNetworkInterface(it) }
         command.address(ScriptParams.CLIENTIP)?.let { store.saveClientTileIp(it) }
         command.bool(ScriptParams.AUTOCONNECT)?.let { store.setAutoConnectEnabled(it) }
         command.bool(ScriptParams.CONNSOUND)?.let { store.saveConnectionSoundEnabled(it) }
@@ -329,6 +431,28 @@ object ScriptExecutor {
         command.latency()?.let { store.saveUsbLatency(it) }
         resolveWfasMode(command)?.let { store.saveWfasMode(it) }
 
+        command.bool(ScriptParams.CLIENTMIC)?.let { store.saveSendClientMicrophone(it) }
+
+        // WFAS v3 stream settings. Who may pair and whether pairing asks first
+        // are kept as they are: they are never set from outside the app.
+        val codec = command.codec()
+        val kbps = command.opusKbps()
+        val frame = command.opusFrame()
+        val v3Latency = command.v3Latency()
+        val sync = command.bool(ScriptParams.SYNC)
+        if (codec != null || kbps != null || frame != null || v3Latency != null || sync != null) {
+            store.saveV3Server(
+                codec ?: s.v3Codec,
+                kbps ?: s.v3OpusKbps,
+                frame ?: s.v3OpusFrameSamples,
+                v3Latency ?: s.v3LatencyMs,
+                sync ?: s.v3Sync,
+                s.v3AcceptNew,
+                s.v3PairAsk
+            )
+        }
+
+        // WFAS v2 only: a v3 command cannot carry a key (ScriptPolicy).
         persistSecurityIfPresent(store, s, command)
     }
 }

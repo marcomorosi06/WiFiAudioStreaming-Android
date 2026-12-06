@@ -36,6 +36,8 @@ object NotificationCenter {
     const val ID_CLIENT = 201
     const val ID_AUTO_CONNECT = 301
     const val ID_AUTOMATION_BLOCKED = 401
+    const val ID_AUTOMATION_REFUSED = 402
+    const val ID_AUTOMATION_PENDING = 403
     const val ID_SNAPCAST = 501
     const val ID_RTP = 601
 
@@ -55,6 +57,7 @@ object NotificationCenter {
     private const val REQ_STOP = 1
     private const val REQ_VOLUME_DOWN = 2
     private const val REQ_VOLUME_UP = 3
+    private const val REQ_AUTOMATION_PENDING = 4
 
     private val obsoleteChannels = listOf(
         "audio_stream_channel_v2",
@@ -249,6 +252,73 @@ object NotificationCenter {
             )
             .setLocalOnly(true)
             .setAutoCancel(true)
+            .build()
+
+    /**
+     * A command that arrived with the right token but was not run, with the
+     * reason. The text names parameters, never their values; on the lock
+     * screen only the title shows.
+     */
+    fun automationRefusedNotification(context: Context, text: String): Notification {
+        val title = context.getString(R.string.notif_automation_refused_title)
+        return NotificationCompat.Builder(context, CHANNEL_AUTOMATION)
+            .setSmallIcon(R.drawable.ic_notif_shield)
+            .setColor(ContextCompat.getColor(context, R.color.notif_accent))
+            .setContentIntent(openApp(context))
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicAutomation(context, title))
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setLocalOnly(true)
+            .setAutoCancel(true)
+            .build()
+    }
+
+    /**
+     * A command that needs the app on screen (screen capture consent, the
+     * microphone, a connection) arrived while Android does not let it come
+     * forward by itself: one tap carries it on. [handoffId] is single use and
+     * expires; the text can name a paired device, so the lock screen shows
+     * only the title.
+     */
+    fun automationPendingNotification(context: Context, text: String, handoffId: String): Notification {
+        val title = context.getString(R.string.notif_automation_pending_title)
+        val intent = Intent(context, MainActivity::class.java).apply {
+            putExtra(com.cuscus.wifiaudiostreaming.scripting.AutomationGate.EXTRA_HANDOFF, handoffId)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val pending = PendingIntent.getActivity(
+            context,
+            REQ_AUTOMATION_PENDING,
+            intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        return NotificationCompat.Builder(context, CHANNEL_AUTOMATION)
+            .setSmallIcon(R.drawable.ic_notif_shield)
+            .setColor(ContextCompat.getColor(context, R.color.notif_accent))
+            .setContentIntent(pending)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicAutomation(context, title))
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            // The handoff behind the tap expires: so does the notification.
+            .setTimeoutAfter(com.cuscus.wifiaudiostreaming.scripting.AutomationGate.PENDING_HANDOFF_TTL_MS)
+            .setLocalOnly(true)
+            .setAutoCancel(true)
+            .build()
+    }
+
+    private fun publicAutomation(context: Context, title: String): Notification =
+        NotificationCompat.Builder(context, CHANNEL_AUTOMATION)
+            .setSmallIcon(R.drawable.ic_notif_shield)
+            .setColor(ContextCompat.getColor(context, R.color.notif_accent))
+            .setContentTitle(title)
+            .setLocalOnly(true)
             .build()
 
     private fun baseBuilder(

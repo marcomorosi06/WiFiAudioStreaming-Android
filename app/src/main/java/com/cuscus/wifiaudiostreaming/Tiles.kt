@@ -116,9 +116,12 @@ class ClientTileService : BaseStreamingTileService() {
                 }
                 startActivitySafely(intent)
             } else {
-                // Se non c'è nessun IP configurato, apriamo semplicemente l'app
-                val intent = Intent(this, MainActivity::class.java).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                // No fixed address: with WFAS v3 the app plays the paired server
+                // used last; with v2 it just opens, as before. The choice is made
+                // in the app, which knows the protocol in use.
+                val intent = Intent(this, CommandTrampolineActivity::class.java).apply {
+                    action = CommandTrampolineActivity.ACTION_CONNECT_LAST
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
                 }
                 startActivitySafely(intent)
             }

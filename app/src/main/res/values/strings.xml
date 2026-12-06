@@ -262,7 +262,7 @@
     <string name="settings_tile_title">Quick Settings Tile</string>
     <string name="settings_tile_ip_label">Client Tile Fixed IP</string>
     <string name="settings_tile_ip_placeholder">e.g., 192.168.1.50</string>
-    <string name="settings_tile_ip_description">This IP address will be used automatically when you start the receiver from the notification shade.</string>
+    <string name="settings_tile_ip_description">With WFAS v2 this address is used when you start the receiver from the quick settings. With WFAS v3 leave it empty: the tile plays the paired server used last.</string>
     <string name="shortcut_start_server_short">Start Server</string>
     <string name="shortcut_start_server_long">Start Audio Server</string>
     <string name="shortcut_stop_short">Stop</string>
@@ -349,6 +349,32 @@
     <string name="scripting_cancel_edit">Cancel editing</string>
     <string name="scripting_library_title">Saved scripts</string>
     <string name="scripting_library_empty">No saved scripts yet.</string>
+    <string name="notif_automation_refused_title">Automation command not run</string>
+    <string name="notif_automation_pending_title">Automation: tap to continue</string>
+    <string name="automation_refused_needs_v2">It uses WFAS v2 options (%1$s), and WFAS v3 is on. Make it again in Automation &amp; Scripting: with v3 a server is chosen by its pairing.</string>
+    <string name="automation_refused_needs_v3">It uses WFAS v3 options (%1$s), and WFAS v2 is on.</string>
+    <string name="automation_refused_unknown">It has options that this command does not take: %1$s.</string>
+    <string name="automation_refused_bad_values">These options have a value that is not valid: %1$s.</string>
+    <string name="automation_v3_ip_not_local">%1$s is not an address of the local network: WFAS v3 servers are reached only there.</string>
+    <string name="automation_v3_no_pairs">No paired server yet: pair one in the app first.</string>
+    <string name="automation_v3_choose">There is more than one paired server and none was played yet: name it with pair=.</string>
+    <string name="automation_v3_pair_unknown">No paired server is called \"%1$s\".</string>
+    <string name="automation_v3_pair_ambiguous">More than one paired server is called \"%1$s\": add ip= with the address of the one you mean.</string>
+    <string name="automation_v3_pair_suspect">The pairing with \"%1$s\" is paused as a precaution: pair it again in the app.</string>
+    <string name="automation_v3_pair_not_there">The server answering at %1$s is not \"%2$s\": not connected.</string>
+    <string name="automation_mic_no_permission">The microphone permission is missing: connecting without sending it.</string>
+    <string name="automation_pending_server">Android needs the app on screen to capture the audio: tap to start the server.</string>
+    <string name="automation_pending_connect">Android needs the app on screen to play and to use the microphone: tap to connect.</string>
+    <string name="scripting_v3_title">WFAS v3 commands</string>
+    <string name="scripting_v3_desc">A server is chosen by its pairing, never by an address alone, and no key goes into a command. Pairing, removing pairings and who may pair stay in the app. Old WFAS v2 options are refused rather than ignored.</string>
+    <string name="scripting_v2_title">WFAS v2 commands (legacy)</string>
+    <string name="scripting_v2_desc">WFAS v2 is on, so commands work as before. A key in a command travels in clear text: prefer WFAS v3.</string>
+    <string name="scripting_dropped_on_load">Left out, not taken with the protocol in use: %1$s. Save to keep the script without them.</string>
+    <string name="scripting_pair_last">Used last</string>
+    <string name="scripting_pair_hint">\"Used last\" follows the server you play; a name always means that pairing. A paused pairing is not listed.</string>
+    <string name="scripting_pair_none">No paired server yet: pair one in the app. \"Used last\" will then play it.</string>
+    <string name="scripting_needs_v2">Made for WFAS v2: it is refused while WFAS v3 is on. Edit it to make it a v3 command.</string>
+    <string name="scripting_needs_v3">Made for WFAS v3: it is refused while WFAS v2 is on.</string>
     <string name="scripting_param_count">%d parameters</string>
     <string name="scripting_edit">Edit</string>
     <string name="scripting_delete">Delete</string>
