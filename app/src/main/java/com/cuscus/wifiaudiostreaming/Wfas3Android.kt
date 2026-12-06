@@ -81,11 +81,12 @@ object Wfas3Settings {
 
     /** An Android server plays no microphone of its clients, as with v2. */
     fun server(app: AppSettings, multicast: Boolean): Wfas3ServerSettings {
-        val rate = app.sampleRate.takeIf { it in PCM_RATES } ?: 48000
+        val channels = if (app.channelConfig == "STEREO") 2 else 1
+        val rate = pcmRate(app.sampleRate.takeIf { it in PCM_RATES } ?: 48000, channels, multicast)
         return Wfas3ServerSettings(
             codec = if (app.v3Codec == CODEC_OPUS) W3.CODEC_OPUS else W3.CODEC_PCM,
             sampleRate = rate,
-            channels = if (app.channelConfig == "STEREO") 2 else 1,
+            channels = channels,
             bits = 16,
             opusKbps = app.v3OpusKbps.coerceIn(OPUS_KBPS_MIN, OPUS_KBPS_MAX),
             opusFrameSamples = app.v3OpusFrameSamples.takeIf { it in OPUS_FRAMES } ?: 480,
@@ -95,6 +96,19 @@ object Wfas3Settings {
             acceptMicrophone = false,
             acceptNew = app.v3AcceptNew,
         )
+    }
+
+    /**
+     * The PCM rate a stream can carry. A group packet holds at most
+     * W3.MAX_MCAST_PAYLOAD bytes and a PCM frame lasts 5 ms, so a group cannot
+     * carry stereo above 48 kHz: the highest rate that fits, not above [wanted],
+     * is used and the capture is resampled to it. Unicast keeps [wanted].
+     */
+    fun pcmRate(wanted: Int, channels: Int, multicast: Boolean): Int {
+        if (!multicast) return wanted
+        val flags = W3.CF_SOURCE or W3.CF_MULTICAST
+        return PCM_RATES.filter { it <= wanted }.sortedDescending()
+            .firstOrNull { Wfas3Config.pcm(flags, it, channels, 16, 60).isValid() } ?: 48000
     }
 
     /**

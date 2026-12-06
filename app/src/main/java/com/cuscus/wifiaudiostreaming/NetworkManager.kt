@@ -3245,9 +3245,12 @@ object NetworkManager {
         micStreamingJob = null
         rtpJob = null
         httpJob = null
-        httpServerSocket = null
 
+        // Closed before the reference is dropped: cancelling the job does not
+        // wake a blocking accept(), only closing the socket does. Dropped first,
+        // the socket stayed open and the next start found the port taken.
         try { httpServerSocket?.close() } catch (_: Exception) {}
+        httpServerSocket = null
 
         originalMediaVolume?.let {
             val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -3360,7 +3363,12 @@ object NetworkManager {
 
         var serverSocket: java.net.ServerSocket? = null
         try {
-            serverSocket = java.net.ServerSocket(port)
+            // SO_REUSEADDR: connections of the previous session still in
+            // TIME_WAIT must not keep the port from opening again.
+            serverSocket = java.net.ServerSocket().apply {
+                reuseAddress = true
+                bind(java.net.InetSocketAddress(port))
+            }
             httpServerSocket = serverSocket
             println("HTTP Server avviato sulla porta $port")
 
