@@ -508,6 +508,13 @@ class MainActivity : ComponentActivity() {
         }
 
         if (!params.streamInternal && params.streamMic) {
+            // Microphone only: no screen capture is asked, so the microphone
+            // permission must be granted before the service starts.
+            if (!hasRecordAudioPermission()) {
+                onMicPermissionGranted = { requestServerStart(params, confirmed = true) }
+                recordAudioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                return
+            }
             ScriptExecutor.startServerMicOnly(this, params)
             viewModel.setIsStreaming(true)
             pendingServerParams = null

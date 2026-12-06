@@ -240,6 +240,14 @@ object Changelog {
                         "The v3 keys and pairings are kept only on this phone, encrypted with a key held by the Android Keystore, and are left out of every backup. If that key is lost while pairings exist, nothing is overwritten and the app says so. You can erase them at any time.",
                         "Le chiavi e gli abbinamenti di v3 restano solo su questo telefono, cifrati con una chiave custodita dal Keystore di Android, ed esclusi da ogni backup. Se quella chiave va persa mentre esistono abbinamenti, non viene sovrascritto nulla e l'app lo dice. Puoi cancellarli in qualsiasi momento."
                     )
+                ),
+                ChangelogItem(
+                    icon = Icons.Filled.Mic,
+                    title = Bilingual("Microphone server fixed", "Server con il microfono sistemato"),
+                    body = Bilingual(
+                        "Starting the server with only the microphone right after installing the app no longer crashes it. The app now asks for the microphone permission first, and the server tells Android that it records the microphone instead of the screen.",
+                        "Avviare il server solo con il microfono subito dopo l'installazione non fa pi\u00f9 chiudere l'app. Ora l'app chiede prima il permesso del microfono, e il server dice ad Android che registra il microfono invece dello schermo."
+                    )
                 )
             )
         ),

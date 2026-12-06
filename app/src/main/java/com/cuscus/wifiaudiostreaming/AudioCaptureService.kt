@@ -6,6 +6,7 @@ import android.app.Activity
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
@@ -14,6 +15,7 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import androidx.annotation.RequiresPermission
+import androidx.core.content.ContextCompat
 import com.cuscus.wifiaudiostreaming.NetworkManager.updateWidgetState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -41,12 +43,24 @@ class AudioCaptureService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_START -> {
+                val streamInternal = intent.getBooleanExtra(EXTRA_STREAM_INTERNAL, false)
+                val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED)
+                val data = intent.getParcelableExtra<Intent>(EXTRA_DATA)
+                // The microphone is captured only when the permission is really granted:
+                // without it the microphone FGS type is refused and the capture would fail.
+                val streamMic = intent.getBooleanExtra(EXTRA_STREAM_MIC, false) && hasRecordAudioPermission()
+                val useProjection = streamInternal && data != null && resultCode == Activity.RESULT_OK
+
+                // The FGS type must match what is captured: mediaProjection needs a
+                // projection token, so a microphone-only server must not declare it.
+                if (!startForegroundWithNotification(useProjection, streamMic)) {
+                    stopCapture()
+                    NetworkManager.connectionStatus.value = getString(R.string.status_mic_permission_denied)
+                    return START_NOT_STICKY
+                }
                 acquireLocks()
-                startForegroundWithNotification()
                 serviceScope.launch { updateWidgetState(this@AudioCaptureService, true, true) }
 
-                val streamInternal = intent.getBooleanExtra(EXTRA_STREAM_INTERNAL, false)
-                val streamMic = intent.getBooleanExtra(EXTRA_STREAM_MIC, false)
                 val sampleRate = intent.getIntExtra("sample_rate", 48000)
                 val channelConfig = intent.getStringExtra("channel_config") ?: "STEREO"
                 val bufferSize = intent.getIntExtra("buffer_size", 6144)
@@ -93,10 +107,8 @@ class AudioCaptureService : Service() {
                 )
                 val muteRender = intent.getBooleanExtra("mute_render", true)
                 val serverPersist = intent.getBooleanExtra("server_persist", false)
-                val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED)
-                val data = intent.getParcelableExtra<Intent>(EXTRA_DATA)
 
-                if (streamInternal && data != null) {
+                if (useProjection) {
                     val projectionManager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
                     mediaProjection = projectionManager.getMediaProjection(resultCode, data)
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -201,22 +213,41 @@ class AudioCaptureService : Service() {
         NotificationCenter.cancel(this, NotificationCenter.ID_SERVER)
     }
 
+    private fun hasRecordAudioPermission(): Boolean =
+        ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+
+    /**
+     * Enters the foreground with the types of what is really captured.
+     * Returns false when there is nothing that can be captured or Android
+     * refuses the start, so the caller stops cleanly instead of crashing.
+     */
     @SuppressLint("MissingPermission")
-    private fun startForegroundWithNotification() {
-        NotificationCenter.ensureChannels(this)
+    private fun startForegroundWithNotification(useProjection: Boolean, useMic: Boolean): Boolean {
+        if (!useProjection && !useMic) return false
 
-        val initial = buildNotification(getString(R.string.notif_starting))
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(
-                NotificationCenter.ID_SERVER,
-                initial,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
-            )
-        } else {
-            startForeground(NotificationCenter.ID_SERVER, initial)
-        }
+        val entered = runCatching {
+            NotificationCenter.ensureChannels(this)
+            val initial = buildNotification(getString(R.string.notif_starting))
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                var type = 0
+                if (useProjection) type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+                if (useMic) type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+                startForeground(NotificationCenter.ID_SERVER, initial, type)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && useProjection) {
+                startForeground(
+                    NotificationCenter.ID_SERVER,
+                    initial,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+                )
+            } else {
+                // Before Android 11 there is no microphone type and none is enforced.
+                startForeground(NotificationCenter.ID_SERVER, initial)
+            }
+        }.isSuccess
+        if (!entered) return false
 
-        if (!observingState.compareAndSet(false, true)) return
+        if (!observingState.compareAndSet(false, true)) return true
 
         serviceScope.launch {
             combine(
@@ -239,6 +270,7 @@ class AudioCaptureService : Service() {
                     delay(UPDATE_THROTTLE_MS)
                 }
         }
+        return true
     }
 
     private fun buildNotification(statusText: String) =
