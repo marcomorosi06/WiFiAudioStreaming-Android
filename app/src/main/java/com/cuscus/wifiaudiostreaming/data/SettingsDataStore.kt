@@ -132,6 +132,8 @@ data class AppSettings(
     val httpEnabled: Boolean,
     val httpPort: Int,
     val httpSafariMode: Boolean,
+    /** The HTTP link and its QR use the Wi-Fi/hotspot address even when a VPN is on. */
+    val httpPreferLanAddress: Boolean = false,
     val dlnaEnabled: Boolean = false,
     val dlnaPort: Int = 8081,
     val dlnaFormat: String = "auto",
@@ -239,6 +241,7 @@ class SettingsDataStore(context: Context) {
         val HTTP_ENABLED = booleanPreferencesKey("http_enabled")
         val HTTP_PORT = intPreferencesKey("http_port")
         val HTTP_SAFARI_MODE = booleanPreferencesKey("http_safari_mode")
+        val HTTP_PREFER_LAN_ADDRESS = booleanPreferencesKey("http_prefer_lan_address")
         val DLNA_ENABLED = booleanPreferencesKey("dlna_enabled")
         val DLNA_PORT = intPreferencesKey("dlna_port")
         val DLNA_FORMAT = stringPreferencesKey("dlna_format")
@@ -392,6 +395,7 @@ class SettingsDataStore(context: Context) {
             dlnaDevices = (preferences[PreferencesKeys.DLNA_DEVICES] ?: "")
                 .split('\n').map { it.trim() }.filter { it.isNotEmpty() },
             httpSafariMode = preferences[PreferencesKeys.HTTP_SAFARI_MODE] ?: false,
+            httpPreferLanAddress = preferences[PreferencesKeys.HTTP_PREFER_LAN_ADDRESS] ?: false,
             snapcastServers = (preferences[PreferencesKeys.SNAPCAST_SERVERS] ?: "")
                 .split('\n').map { it.trim() }.filter { it.isNotEmpty() },
             rtpSources = (preferences[PreferencesKeys.RTP_SOURCES] ?: "")
@@ -758,6 +762,12 @@ class SettingsDataStore(context: Context) {
             preferences[PreferencesKeys.SNAPCAST_CHUNK_MS] = chunkMs
             preferences[PreferencesKeys.SNAPCAST_BUFFER_MS] = bufferMs
             preferences[PreferencesKeys.SNAPCAST_STREAM_NAME] = streamName
+        }
+    }
+
+    suspend fun saveHttpPreferLanAddress(enabled: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[PreferencesKeys.HTTP_PREFER_LAN_ADDRESS] = enabled
         }
     }
 

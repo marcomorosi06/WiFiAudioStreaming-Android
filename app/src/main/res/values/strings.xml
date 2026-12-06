@@ -199,6 +199,8 @@
     <string name="settings_item_http_desc">Stream directly to a web browser.</string>
     <string name="settings_item_http_port_title">HTTP Port</string>
     <string name="settings_item_http_port_desc">The port for the web interface.</string>
+    <string name="settings_item_http_lan_title">Use the Wi-Fi address for the link</string>
+    <string name="settings_item_http_lan_desc">The HTTP link and its QR code use this phone\'s address on Wi-Fi, its hotspot or Ethernet, even when a VPN is on. Turn it on if the link opens only on this phone.</string>
     <string name="settings_item_http_codec_title">Web Codec (Compatibility)</string>
     <string name="settings_item_http_codec_desc">Choose Opus for low latency, or AAC for Safari/iOS.</string>
     <string name="codec_opus">Opus (Chrome / Firefox)</string>
@@ -451,6 +453,13 @@
     <string name="copied_uppercase">COPIED!</string>
     <string name="copy_url">Copy URL</string>
     <string name="open_browser">Browser</string>
+    <string name="http_qr_show">Show QR code</string>
+    <string name="http_qr_title">Listen in a browser</string>
+    <string name="http_qr_body">Point a phone camera at the code. It opens the stream in the browser, with no app to install and no address to type.</string>
+    <string name="http_qr_tap_hint">Tap the code for a plain version</string>
+    <string name="http_qr_network_note">Listeners must be on the same Wi-Fi network as this phone. Then they tap Play on the page.</string>
+    <string name="http_qr_share">Share</string>
+    <string name="http_qr_done">Done</string>
     <string name="volume_muted">Muted</string>
     <string name="volume_preset_mute">0% (Mute)</string>
     <string name="volume_preset_std">100% (Std)</string>

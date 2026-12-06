@@ -786,6 +786,33 @@ object NetworkManager {
         return NetAddr.bestLocalAddress()
     }
 
+    /**
+     * The IPv4 address of this phone on the local network that other devices
+     * can reach: Wi-Fi, the hotspot it hosts, or Ethernet. VPN tunnels, mobile
+     * data and USB tethering are skipped, because a link built on them opens
+     * only on this phone. Null when there is no such network.
+     */
+    fun getLanIpv4Address(): String? {
+        val skip = listOf("tun", "ppp", "ipsec", "wg", "tap", "utun", "rmnet", "ccmni", "pdp", "v4-", "dummy", "lo")
+        val preferred = listOf("wlan", "swlan", "ap", "softap", "eth")
+        val candidates = runCatching {
+            java.net.NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
+                .filter { intf ->
+                    val name = intf.name.lowercase()
+                    intf.isUp && !intf.isLoopback && !intf.isVirtual && !intf.isPointToPoint &&
+                        skip.none { name.startsWith(it) } && !UsbLink.isTetherInterfaceName(intf.name)
+                }
+                .flatMap { intf ->
+                    intf.inetAddresses.toList()
+                        .filterIsInstance<java.net.Inet4Address>()
+                        .filter { it.isSiteLocalAddress }
+                        .mapNotNull { addr -> addr.hostAddress?.let { intf.name.lowercase() to it } }
+                }
+        }.getOrDefault(emptyList())
+        return candidates.firstOrNull { (name, _) -> preferred.any { name.startsWith(it) } }?.second
+            ?: candidates.firstOrNull()?.second
+    }
+
     @SuppressLint("MissingPermission")
     private fun isVpnActive(context: Context): Boolean {
         return try {

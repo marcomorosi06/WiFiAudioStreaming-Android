@@ -248,6 +248,14 @@ object Changelog {
                         "Starting the server with only the microphone right after installing the app no longer crashes it. The app now asks for the microphone permission first, and the server tells Android that it records the microphone instead of the screen.",
                         "Avviare il server solo con il microfono subito dopo l'installazione non fa pi\u00f9 chiudere l'app. Ora l'app chiede prima il permesso del microfono, e il server dice ad Android che registra il microfono invece dello schermo."
                     )
+                ),
+                ChangelogItem(
+                    icon = Icons.Filled.QrCode2,
+                    title = Bilingual("Listen in a browser with a QR code", "Ascolta nel browser con un QR code"),
+                    body = Bilingual(
+                        "When the HTTP stream is on, the server shows a QR code with its address. Anyone on the same Wi-Fi scans it with the camera and listens in the browser, with no app and nothing to type. Tap the code for a plain version, or share the link. If the link opens only on this phone (it happens with a VPN on), the HTTP settings can make it use the Wi-Fi address.",
+                        "Quando lo stream HTTP \u00e8 attivo, il server mostra un QR code con il suo indirizzo. Chiunque sia sulla stessa rete Wi-Fi lo inquadra con la fotocamera e ascolta nel browser, senza app e senza digitare nulla. Tocca il codice per la versione semplice, oppure condividi il link. Se il link si apre solo su questo telefono (succede con una VPN attiva), nelle impostazioni HTTP puoi fargli usare l'indirizzo Wi-Fi."
+                    )
                 )
             )
         ),

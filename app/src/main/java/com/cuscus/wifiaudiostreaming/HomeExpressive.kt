@@ -554,7 +554,11 @@ fun ExpressiveHomeScreen(
             ) {
                 Column {
                     Spacer(Modifier.height(20.dp))
-                    ExpressiveHttpBanner(ip = localIp, port = appSettings.httpPort)
+                    ExpressiveHttpBanner(
+                        ip = localIp,
+                        port = appSettings.httpPort,
+                        preferLan = appSettings.httpPreferLanAddress
+                    )
                 }
             }
 

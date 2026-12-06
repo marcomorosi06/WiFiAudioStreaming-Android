@@ -329,7 +329,8 @@ fun WiFiAudioStreamingApp(
             ) {
                 ExpressiveHttpBanner(
                     ip = localIp,
-                    port = appSettings.httpPort
+                    port = appSettings.httpPort,
+                    preferLan = appSettings.httpPreferLanAddress
                 )
             }
 
@@ -1225,17 +1226,33 @@ fun SettingsScreenContent(
                     )
 
                     AnimatedVisibility(visible = appSettings.httpEnabled) {
-                        SettingsTextFieldItem(
-                            title = stringResource(R.string.settings_item_http_port_title),
-                            description = stringResource(R.string.settings_item_http_port_desc),
-                            icon = Icons.Outlined.VpnKey,
-                            value = appSettings.httpPort.toString(),
-                            onValueChange = { portStr ->
-                                portStr.toIntOrNull()?.let { port ->
-                                    onHttpSettingsChange(port, appSettings.httpSafariMode)
+                        val httpContext = LocalContext.current
+                        val httpScope = rememberCoroutineScope()
+                        val httpStore = remember(httpContext) {
+                            com.cuscus.wifiaudiostreaming.data.SettingsDataStore(httpContext.applicationContext)
+                        }
+                        Column {
+                            SettingsTextFieldItem(
+                                title = stringResource(R.string.settings_item_http_port_title),
+                                description = stringResource(R.string.settings_item_http_port_desc),
+                                icon = Icons.Outlined.VpnKey,
+                                value = appSettings.httpPort.toString(),
+                                onValueChange = { portStr ->
+                                    portStr.toIntOrNull()?.let { port ->
+                                        onHttpSettingsChange(port, appSettings.httpSafariMode)
+                                    }
                                 }
-                            }
-                        )
+                            )
+                            SettingsSwitchItem(
+                                title = stringResource(R.string.settings_item_http_lan_title),
+                                description = stringResource(R.string.settings_item_http_lan_desc),
+                                icon = Icons.Outlined.Wifi,
+                                isChecked = appSettings.httpPreferLanAddress,
+                                onCheckedChange = { enabled ->
+                                    httpScope.launch { httpStore.saveHttpPreferLanAddress(enabled) }
+                                }
+                            )
+                        }
                     }
                     SettingsSlat(color = MaterialTheme.colorScheme.surfaceContainer) {
                         Row(
@@ -4955,12 +4972,13 @@ fun SettingsSlat(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun ExpressiveHttpBanner(ip: String, port: Int) {
+fun ExpressiveHttpBanner(ip: String, port: Int, preferLan: Boolean = false) {
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
     val haptics = rememberAppHaptics()
     var copied by remember { mutableStateOf(false) }
-    val url = "http://$ip:$port"
+    var showQr by remember { mutableStateOf(false) }
+    val url = httpListenUrl(rememberHttpHost(ip, preferLan), port)
 
     val iconShape = remember { MaterialShapes.Cookie7Sided }
     val morph = remember { Morph(MaterialShapes.Circle, iconShape) }
@@ -5027,20 +5045,50 @@ fun ExpressiveHttpBanner(ip: String, port: Int) {
 
             Spacer(Modifier.height(16.dp))
 
+            // Listeners scan this with the camera: no app, no address to type.
+            Button(
+                onClick = {
+                    haptics.tap()
+                    showQr = true
+                },
+                shapes = ButtonDefaults.shapes(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.secondary,
+                    contentColor = MaterialTheme.colorScheme.onSecondary
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+            ) {
+                Icon(
+                    Icons.Outlined.QrCode2,
+                    contentDescription = null,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = stringResource(R.string.http_qr_show),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+
+            Spacer(Modifier.height(10.dp))
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Button(
+                FilledTonalButton(
                     onClick = {
                         haptics.confirm()
                         clipboardManager.setText(AnnotatedString(url))
                         copied = true
                     },
-                    shape = RoundedCornerShape(18.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (copied) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.secondary.copy(alpha = 0.85f),
-                        contentColor = MaterialTheme.colorScheme.onSecondary
+                    shapes = ButtonDefaults.shapes(),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = if (copied) 0.20f else 0.12f),
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                     ),
                     modifier = Modifier.weight(1f)
                 ) {
@@ -5073,7 +5121,7 @@ fun ExpressiveHttpBanner(ip: String, port: Int) {
                         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
                         context.startActivity(intent)
                     },
-                    shape = RoundedCornerShape(18.dp),
+                    shapes = ButtonDefaults.shapes(),
                     colors = ButtonDefaults.filledTonalButtonColors(
                         containerColor = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.12f),
                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer
@@ -5100,6 +5148,10 @@ fun ExpressiveHttpBanner(ip: String, port: Int) {
             delay(2000)
             copied = false
         }
+    }
+
+    if (showQr) {
+        HttpQrDialog(url = url, onDismiss = { showQr = false })
     }
 }
 
