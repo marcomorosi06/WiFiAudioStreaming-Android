@@ -961,12 +961,12 @@ https://datatracker.ietf.org/ipr/1526/
 Sources of the texts above
 --------------------------
 
-B.1 https://github.com/JetBrains/kotlin  v2.0.21  license/LICENSE.txt
-B.2 https://github.com/JetBrains/kotlin  v2.0.21  license/third_party/boost_LICENSE.txt
-B.3 https://github.com/bcgit/bc-java  r1rv86  LICENSE.html (HTML tags removed)
-B.4 https://github.com/qos-ch/slf4j  v_1.7.36  LICENSE.txt
-B.5 https://github.com/JetBrains/kotlin  v2.0.21  license/NOTICE.txt
-B.6 https://github.com/Kotlin/kotlinx.coroutines  1.8.1  license/NOTICE.txt
-B.7 https://github.com/zxing/zxing  zxing-3.5.3  NOTICE
+B.1 https://github.com/JetBrains/kotlin  v2.0.21  commit 284e9b4041bd815b5b1b489070bbb1f1db6de35c  license/LICENSE.txt
+B.2 https://github.com/JetBrains/kotlin  v2.0.21  commit 284e9b4041bd815b5b1b489070bbb1f1db6de35c  license/third_party/boost_LICENSE.txt
+B.3 https://github.com/bcgit/bc-java  r1rv86  commit eacda831fbe15b272933e40841d8b0827b556fae  LICENSE.html (HTML tags removed)
+B.4 https://github.com/qos-ch/slf4j  v_1.7.36  commit e9ee55cca93c2bf26f14482a9bdf961c750d2a56  LICENSE.txt
+B.5 https://github.com/JetBrains/kotlin  v2.0.21  commit 284e9b4041bd815b5b1b489070bbb1f1db6de35c  license/NOTICE.txt
+B.6 https://github.com/Kotlin/kotlinx.coroutines  1.8.1  commit cd696d3f8f4afdbc735915c2bded974616331b55  license/NOTICE.txt
+B.7 https://github.com/zxing/zxing  zxing-3.5.3  commit f0f1a94439db0300ff0c4618f4e0a41aa630aeac  NOTICE
 B.8 app/src/main/cpp/wfas3/core  LICENSE and NOTICE (byte-identical to the WFAS v3 reference core, archive SHA-256 3b2693da5079aa099067bc4a8160b1281ccc0ef62fd2799cb062b8cfb9e4436e, draft 8)
-B.9 https://github.com/xiph/opus  v1.5.2  COPYING
+B.9 https://github.com/xiph/opus  v1.5.2  commit ddbe48383984d56acd9e1ab6a090c54ca6b735a6  COPYING

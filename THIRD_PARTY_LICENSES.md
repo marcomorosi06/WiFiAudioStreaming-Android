@@ -41,3 +41,27 @@ which the app shows in Settings → *Open-source licenses*.
 AAC encoding uses Android's own `MediaCodec` API: unlike the desktop app, the
 APK bundles no FFmpeg and no other third-party media codec. It contains no
 proprietary dependency and no Google Play Services or ML Kit component.
+
+No component of the APK is under the GPL or the LGPL, so none asks for its
+source code to be offered next to the APK; the APK as a whole is distributed
+under the EUPL v1.2, and each component stays under its own licence. The
+source of the app itself, `libwfas3` included, is this repository at the tag
+of the release.
+
+## How the build keeps this true
+
+- **Every library has its notice.** `./gradlew :app:checkThirdPartyNotices`
+  fails when the release APK would contain a module that is not recorded in
+  [`scripts/release-dependencies.lock`](scripts/release-dependencies.lock), or
+  no longer contains one that is, and when a native library (`.so`) of the APK
+  is not named in `third_party_licenses.txt`. So a new or updated dependency
+  cannot ship before its notice is written: update the notices, then run
+  `./gradlew :app:writeReleaseDependencies` and commit the lock.
+- **The licence texts are the upstream ones.**
+  [`scripts/check-licence-texts.py`](scripts/check-licence-texts.py) checks that
+  every text of part B of `third_party_licenses.txt` is named by part A, is the
+  one [`scripts/licence-texts.lock`](scripts/licence-texts.lock) records, and
+  that B.8 is the WFAS v3 core's own LICENSE and NOTICE; with `--online`, that
+  each text is the upstream file at the commit its source line pins.
+- **Both run before every release.** The *Reproducible APK* workflow runs them
+  first, and builds the APK only if they pass.

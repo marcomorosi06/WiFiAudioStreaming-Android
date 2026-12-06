@@ -17,8 +17,39 @@ defaults:
     shell: bash
 
 jobs:
+  # Before anything is built: the licence texts the app shows must be the
+  # upstream ones at the pinned commits, and every library and native library
+  # of the release APK must have its notice.
+  licences:
+    name: Check licences and notices
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Check out the source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Compare the licence texts with upstream
+        run: python3 scripts/check-licence-texts.py --online
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install the same NDK and CMake
+        run: |
+          sdk="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          yes | "$sdk/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.2.12479018" "cmake;3.22.1" > /dev/null
+
+      - name: Check that every library of the APK has its notice
+        run: sh ./gradlew :app:checkThirdPartyNotices --no-build-cache --no-configuration-cache --no-daemon
+
   build:
     name: Build unsigned release APK
+    needs: licences
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     container:

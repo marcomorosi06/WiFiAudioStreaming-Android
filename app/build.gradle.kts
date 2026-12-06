@@ -1,3 +1,5 @@
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -127,4 +129,85 @@ dependencies {
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
     implementation(libs.zxingcpp.android)
+}
+
+// --- Third-party notices: nothing ships without them --------------------------
+// Every library of the release APK and every native library in it must be
+// accounted for in app/src/main/res/raw/third_party_licenses.txt:
+//   - the modules of releaseRuntimeClasspath must be exactly the ones recorded
+//     in scripts/release-dependencies.lock, so that a new or updated
+//     dependency cannot reach the APK before its notice is reviewed;
+//   - every .so the release APK merges must be named in the notices.
+// './gradlew :app:writeReleaseDependencies' records the modules: run it after
+// changing a dependency and updating the notices, read the diff and commit it.
+// The release workflow runs ':app:checkThirdPartyNotices' before building.
+
+val releaseDependenciesLock = rootProject.file("scripts/release-dependencies.lock")
+val thirdPartyNotices = file("src/main/res/raw/third_party_licenses.txt")
+
+/** group:name:version of every module of the release APK, sorted. */
+fun releaseModules(): List<String> =
+    configurations.getByName("releaseRuntimeClasspath").incoming.resolutionResult.allComponents
+        .mapNotNull { it.id as? ModuleComponentIdentifier }
+        .map { "${it.group}:${it.module}:${it.version}" }
+        .distinct()
+        .sorted()
+
+fun readReleaseDependenciesLock(): List<String> =
+    if (!releaseDependenciesLock.isFile) emptyList()
+    else releaseDependenciesLock.readLines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
+
+val writeReleaseDependencies by tasks.registering {
+    group = "verification"
+    description = "Records the modules of the release APK in scripts/release-dependencies.lock"
+    outputs.upToDateWhen { false }
+    doLast {
+        val header = if (releaseDependenciesLock.isFile)
+            releaseDependenciesLock.readLines().takeWhile { it.startsWith("#") || it.isBlank() }.joinToString("\n").trimEnd()
+        else "# Modules of the release APK (see app/build.gradle.kts)."
+        val modules = releaseModules()
+        releaseDependenciesLock.writeText(header + "\n\n" + modules.joinToString("\n") + "\n")
+        logger.lifecycle("[notices] recorded ${modules.size} modules in ${releaseDependenciesLock.path}: read the diff and commit it")
+    }
+}
+
+val checkThirdPartyNotices by tasks.registering {
+    group = "verification"
+    description = "Checks that every library and native library of the release APK has its notice"
+    dependsOn("mergeReleaseNativeLibs")
+    outputs.upToDateWhen { false }
+    doLast {
+        val problems = mutableListOf<String>()
+
+        val recorded = readReleaseDependenciesLock()
+        val resolved = releaseModules()
+        if (recorded.isEmpty()) {
+            problems += "scripts/release-dependencies.lock records no module yet: review the notices, " +
+                "then run './gradlew :app:writeReleaseDependencies' and commit the lock"
+        } else {
+            (resolved - recorded.toSet()).forEach { problems += "new in the release APK, not reviewed: $it" }
+            (recorded - resolved.toSet()).forEach { problems += "recorded, no longer in the release APK: $it" }
+        }
+
+        val notices = thirdPartyNotices.readText()
+        val nativeLibs = layout.buildDirectory.dir("intermediates/merged_native_libs/release").get().asFile
+            .walkTopDown().filter { it.isFile && it.name.endsWith(".so") }.map { it.name }.toSortedSet()
+        if (nativeLibs.isEmpty()) problems += "no native library found in the merged release libraries"
+        nativeLibs.filterNot { notices.contains(it) }.forEach {
+            problems += "$it is in the release APK, but third_party_licenses.txt does not name it"
+        }
+
+        if (problems.isNotEmpty()) {
+            throw GradleException(
+                "The third-party notices do not cover the release APK:\n  " + problems.joinToString("\n  ") +
+                    "\nUpdate app/src/main/res/raw/third_party_licenses.txt (and THIRD_PARTY_LICENSES.md), " +
+                    "then run './gradlew :app:writeReleaseDependencies'."
+            )
+        }
+        logger.lifecycle("[notices] ${resolved.size} modules as recorded, ${nativeLibs.size} native libraries named: ${nativeLibs.joinToString(", ")}")
+    }
+}
+
+tasks.named("check") {
+    dependsOn(checkThirdPartyNotices)
 }

@@ -163,7 +163,7 @@ While WFAS v2 is on, commands work as they always did, including `ip`, `port`, `
 To build the project from source code:  
 
 ```bash
-git clone https://gitlab.com/marcomorosi.dev/wifiaudiostreaming-android.git
+git clone https://github.com/marcomorosi06/WiFiAudioStreaming-Android.git
 ```  
 
 Open the project with [Android Studio](https://developer.android.com/studio?hl=en), sync the Gradle dependencies, and run.
@@ -171,6 +171,21 @@ Open the project with [Android Studio](https://developer.android.com/studio?hl=e
 ```bash
 ./gradlew assembleDebug
 ```  
+
+### Licences, checked before every release
+
+- `./gradlew :app:checkThirdPartyNotices` checks that every module of the
+  release APK is recorded in [`scripts/release-dependencies.lock`](scripts/release-dependencies.lock)
+  and every native library (`.so`) in it is named in
+  [`third_party_licenses.txt`](app/src/main/res/raw/third_party_licenses.txt).
+  After changing a dependency, update the notices, then run
+  `./gradlew :app:writeReleaseDependencies` and commit the lock.
+- `python3 scripts/check-licence-texts.py` checks the licence texts the app
+  shows against [`scripts/licence-texts.lock`](scripts/licence-texts.lock);
+  `--online` also compares them with the upstream files at the pinned commits,
+  and `--write-lock` records a text changed on purpose.
+
+The *Reproducible APK* workflow runs both before it builds.
 
 ---
 
@@ -181,7 +196,7 @@ Open the project with [Android Studio](https://developer.android.com/studio?hl=e
 * **Asynchronous Handling**: Coroutines & StateFlow  
 * **Networking**: Ktor Networking (UDP/TCP sockets, HTTP Server)  
 * **Audio Management**: Android `AudioRecord`, `AudioTrack`, and Hardware AAC MediaCodec APIs  
-* **Cryptography**: HMAC-SHA256 challenge-response authentication, ChaCha20-Poly1305 AEAD encryption, HKDF-SHA256 key derivation (Bouncy Castle)
+* **Cryptography**: WFAS v3: X25519 + ML-KEM-768, ChaCha20-Poly1305, HKDF-SHA256 (HACL*, libcrux, in the native module `libwfas3`). WFAS v2: HMAC-SHA256 challenge-response, ChaCha20-Poly1305, HKDF-SHA256 (Bouncy Castle)
 
 ---
 
@@ -215,6 +230,8 @@ You are free to:
 For the full legal text, see the `LICENSE.md` file included in this repository or visit the [official EUPL website](https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12).
 
 The **app** is EUPL, but the protocols are not locked up: the **WFAS v3** specification and C reference core in `app/src/main/cpp/wfas3/core` are under the **MIT License** (© 2026 Marco Morosi), with their third-party components listed in its `NOTICE`. Likewise, for the **WFAS v2 wire protocol** a C reference implementation is published separately under the permissive **MIT License** ([`wfas-protocol`](https://github.com/marcomorosi06/wfas-protocol), © 2026 Marco Morosi), so anyone — including embedded/firmware projects — can implement WFAS v2 freely. The copyleft protects this app; the protocol stays open.
+
+**The APK.** It contains, besides the app, third-party components under their own licences (see below): almost all Apache-2.0, a few MIT and BSD-3-Clause. None is under the GPL or the LGPL, and there is no FFmpeg in it, so the APK is distributed under the **EUPL v1.2**, each component staying under its own licence. Before every release the build checks that every library in the APK has its notice and that the licence texts are the upstream ones (see *Licences, checked before every release*).
 
 **The sounds.** `app/src/main/res/raw/connection_sound.wav` and `app/src/main/res/raw/disconnection_sound.wav` are free sounds, with no restriction: they can be used, changed and redistributed, also commercially, with no attribution required.
 
