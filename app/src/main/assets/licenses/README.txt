@@ -19,7 +19,7 @@ of the APK, for every ABI, is recorded with the texts that cover it in
 licence-inventory.lock of the source repository; a release build with one
 that is not there is refused.
 
-This file describes the APKs published from v1.3.0. Sections: 1 content of
+This file describes the APKs published from v2.0.0. Sections: 1 content of
 the app not under the EUPL, 2 Java and Kotlin libraries, 3 native libraries,
 4 WFAS v3 native module, 5 source code.
 
@@ -31,6 +31,17 @@ Sounds (res/raw/connection_sound.wav, res/raw/disconnection_sound.wav)
   Free sounds, with no restriction: they can be used, changed and
   redistributed, also for a commercial purpose, with no attribution
   required.
+
+Title font (res/font/title_flex.ttf, the page titles of the settings)
+  A subset of Google Sans Flex 5.000, Copyright 2015 The Google Sans Flex
+  Authors, under the SIL Open Font License 1.1 with no Reserved Font Name:
+  google-sans-flex/OFL.txt. It keeps two axes (weight, width), the Latin
+  letters and the typographic punctuation, and is renamed "WFAS Title";
+  scripts/make-title-font.py of the source repository makes it from the
+  font of github.com/google/fonts at the pinned commit. "Google", "Google
+  Sans" and "Google Sans Flex" are trademarks of Google LLC
+  (google-sans-flex/TRADEMARKS.md); this app is not affiliated with or
+  endorsed by Google.
 
 WFAS v2 protocol
   The WiFi Audio Streaming wire protocol is this project's own. Its C

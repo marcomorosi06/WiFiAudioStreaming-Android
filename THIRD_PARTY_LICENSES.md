@@ -9,13 +9,14 @@ authoritative list, with the versions, is
 **[`app/src/main/assets/licenses/README.txt`](app/src/main/assets/licenses/README.txt)**;
 the full text of every licence and every NOTICE file they require is next to
 it in [`app/src/main/assets/licenses/`](app/src/main/assets/licenses), one file
-per text, and the app shows each of them in Settings > *Open-source licenses*.
+per text, and the app shows each of them in Settings > About > *Open-source licences*.
 
 ## Not under the EUPL
 
 | File | Origin | Terms |
 |---|---|---|
 | `app/src/main/res/raw/connection_sound.wav`, `app/src/main/res/raw/disconnection_sound.wav` | Free sounds | No restriction: they can be used, changed and redistributed, also commercially, with no attribution required. |
+| `app/src/main/res/font/title_flex.ttf` (the settings' titles) | A subset of [Google Sans Flex](https://github.com/googlefonts/googlesans-flex) 5.000, made by [`scripts/make-title-font.py`](scripts/make-title-font.py) from the font of google/fonts at a pinned commit and renamed "WFAS Title" | SIL Open Font License 1.1, no Reserved Font Name: `licenses/google-sans-flex/OFL.txt`. "Google", "Google Sans" and "Google Sans Flex" are trademarks of Google LLC (`licenses/google-sans-flex/TRADEMARKS.md`); the app is not affiliated with Google. |
 
 ## Credits for the app's own content
 

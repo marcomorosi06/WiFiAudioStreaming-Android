@@ -30,6 +30,8 @@ import androidx.compose.animation.core.*
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -121,6 +123,8 @@ import com.cuscus.wifiaudiostreaming.scripting.ScriptActionType
 import com.cuscus.wifiaudiostreaming.scripting.ScriptCommand
 import com.cuscus.wifiaudiostreaming.scripting.ScriptParams
 import com.cuscus.wifiaudiostreaming.scripting.ScriptPolicy
+import com.cuscus.wifiaudiostreaming.ui.theme.SettingsGroupTitle
+import com.cuscus.wifiaudiostreaming.ui.theme.SettingsRowTitle
 import java.util.UUID
 import kotlinx.coroutines.delay
 import kotlin.random.Random
@@ -481,8 +485,8 @@ fun SettingsClickableItem(
             SettingsRowIcon(icon)
             Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(text = title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text(text = description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(text = title, style = SettingsRowTitle)
+                Text(text = description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
@@ -538,6 +542,8 @@ fun ExpressiveSettingsScreen(
     onOpenUsbTetherSettings: () -> Unit = {},
     onWfasModeChange: (String) -> Unit = {},
     protocolContent: (@Composable () -> Unit)? = null,
+    /** False while the automation screen, opened from a page, is over the settings and takes back. */
+    pageBackEnabled: Boolean = true,
 ) {
     AnimatedVisibility(
         visible = isVisible,
@@ -590,7 +596,8 @@ fun ExpressiveSettingsScreen(
             onUsbLatencyChange = onUsbLatencyChange,
             onOpenUsbTetherSettings = onOpenUsbTetherSettings,
             onWfasModeChange = onWfasModeChange,
-            protocolContent = protocolContent
+            protocolContent = protocolContent,
+            pageBackEnabled = pageBackEnabled
         )
     }
 }
@@ -638,6 +645,8 @@ fun SettingsScreenContent(
     onOpenUsbTetherSettings: () -> Unit = {},
     onWfasModeChange: (String) -> Unit = {},
     protocolContent: (@Composable () -> Unit)? = null,
+    /** False while the automation screen, opened from a page, is over the settings and takes back. */
+    pageBackEnabled: Boolean = true,
 ) {
     val context = LocalContext.current
     val settingsHaptics = rememberAppHaptics()
@@ -705,200 +714,25 @@ fun SettingsScreenContent(
             fredClickCount = 0
         }
     }
-    val listState = rememberLazyListState()
-    val scrolled by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 80 } }
-    val barColor by animateColorAsState(
-        if (scrolled) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.background,
-        Motion.defaultEffects(),
-        label = "settingsBar"
-    )
-    val titleIn by animateFloatAsState(if (scrolled) 1f else 0f, Motion.defaultSpatial(), label = "settingsBarTitle")
+    val versionName = remember {
+        try { context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "?" }
+        catch (e: Exception) { "?" }
+    }
 
-    Scaffold(
-        topBar = {
-            Surface(color = barColor, modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier
-                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    FilledTonalIconButton(onClick = { settingsHaptics.tap(); onClose() }) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.back_button_description))
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        stringResource(R.string.settings_title),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.graphicsLayer {
-                            alpha = titleIn.coerceIn(0f, 1f)
-                            translationY = (1f - titleIn) * 24f
-                        }
-                    )
-                }
-            }
-        },
-        containerColor = MaterialTheme.colorScheme.background
-    ) { padding ->
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 40.dp),
-            verticalArrangement = Arrangement.spacedBy(24.dp)
-        ) {
-            item(key = "title") {
-                Column(Modifier.padding(start = 8.dp, top = 4.dp)) {
-                    Text(
-                        stringResource(R.string.settings_title),
-                        style = MaterialTheme.typography.displaySmall,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = fredTap
-                        )
-                    )
-                    Text(
-                        stringResource(R.string.settings_subtitle),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            // Appearance first: what is changed most often; then what shapes the
-            // sound, the protocol and the network; the rest after.
-            item {
-                SettingsGroupCard(
-                    title = stringResource(R.string.settings_group_personalization),
-                    icon = Icons.Outlined.Palette,
-                    hue = Hue.Pink
-                ) {
-                    val canDynamic = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                    SettingsSwitchItem(
-                        title = stringResource(R.string.settings_item_dynamic_color_title),
-                        description = stringResource(
-                            if (canDynamic) R.string.settings_item_dynamic_color_desc else R.string.settings_item_dynamic_color_unavailable
-                        ),
-                        icon = Icons.Outlined.Wallpaper,
-                        isChecked = appSettings.dynamicColor && canDynamic,
-                        enabled = canDynamic,
-                        onCheckedChange = onDynamicColorChange
-                    )
-                    val systemCalm = LocalSystemCalmMotion.current
-                    SettingsSwitchItem(
-                        title = stringResource(R.string.settings_item_calm_motion_title),
-                        description = stringResource(
-                            if (systemCalm) R.string.settings_item_calm_motion_system else R.string.settings_item_calm_motion_desc
-                        ),
-                        icon = Icons.Outlined.Animation,
-                        isChecked = appSettings.calmMotion || systemCalm,
-                        enabled = !systemCalm,
-                        onCheckedChange = onCalmMotionChange
-                    )
-                    SettingsSwitchItem(
-                        title = stringResource(R.string.settings_item_connection_sound_title),
-                        description = stringResource(R.string.settings_item_connection_sound_desc),
-                        icon = Icons.Outlined.VolumeUp,
-                        isChecked = appSettings.connectionSoundEnabled,
-                        onCheckedChange = onConnectionSoundChange
-                    )
-                    SettingsSwitchItem(
-                        title = stringResource(R.string.settings_item_disconnection_sound_title),
-                        description = stringResource(R.string.settings_item_disconnection_sound_desc),
-                        icon = Icons.Outlined.VolumeOff,
-                        isChecked = appSettings.disconnectionSoundEnabled,
-                        onCheckedChange = onDisconnectionSoundChange
-                    )
-                    SettingsSwitchItem(
-                        title = stringResource(R.string.settings_item_haptics_title),
-                        description = stringResource(R.string.settings_item_haptics_desc),
-                        icon = Icons.Outlined.Vibration,
-                        isChecked = appSettings.hapticsEnabled,
-                        onCheckedChange = onHapticsChange
-                    )
-                    SettingsSwitchItem(
-                        title = stringResource(R.string.settings_item_background_spectrum_title),
-                        description = stringResource(R.string.settings_item_background_spectrum_desc),
-                        icon = Icons.Outlined.GraphicEq,
-                        isChecked = appSettings.backgroundSpectrumEnabled,
-                        onCheckedChange = { enabled ->
-                            onBackgroundSpectrumChange(enabled, appSettings.backgroundSpectrumStyle, appSettings.backgroundSpectrumBlackoutOnly, appSettings.backgroundSpectrumGroove)
-                        }
-                    )
-                    AnimatedVisibility(visible = appSettings.backgroundSpectrumEnabled) {
-                        Column {
-                            SettingsChoiceItem(
-                                title = stringResource(R.string.settings_item_spectrum_style_title),
-                                description = stringResource(R.string.settings_item_spectrum_style_desc),
-                                icon = Icons.Outlined.Equalizer,
-                                options = listOf(
-                                    ChoiceOption(
-                                        Icons.Outlined.Equalizer,
-                                        stringResource(R.string.spectrum_style_bars),
-                                        "BARS"
-                                    ),
-                                    ChoiceOption(
-                                        Icons.Outlined.GraphicEq,
-                                        stringResource(R.string.spectrum_style_wave),
-                                        "WAVE"
-                                    )
-                                ),
-                                selectedValue = appSettings.backgroundSpectrumStyle,
-                                selectedDescription = if (appSettings.backgroundSpectrumStyle == "WAVE")
-                                    stringResource(R.string.spectrum_style_wave_desc)
-                                else
-                                    stringResource(R.string.spectrum_style_bars_desc),
-                                onSelect = { style ->
-                                    onBackgroundSpectrumChange(true, style, appSettings.backgroundSpectrumBlackoutOnly, appSettings.backgroundSpectrumGroove)
-                                }
-                            )
-                            SettingsSliderItem(
-                                title = stringResource(R.string.settings_item_spectrum_groove_title),
-                                description = stringResource(R.string.settings_item_spectrum_groove_desc),
-                                icon = Icons.Outlined.AutoAwesome,
-                                value = appSettings.backgroundSpectrumGroove.toFloat(),
-                                range = 0f..160f,
-                                // A passi di 10 le tacche restano leggibili e
-                                // cadono su 50/100/150, cioe' soft/normal/hard.
-                                steps = ((160f - 0f) / 10f).toInt() - 1,
-                                valueSuffix = "",
-                                onValueChange = { groove ->
-                                    onBackgroundSpectrumChange(
-                                        true,
-                                        appSettings.backgroundSpectrumStyle,
-                                        appSettings.backgroundSpectrumBlackoutOnly,
-                                        groove.toInt()
-                                    )
-                                }
-                            )
-                            SettingsSwitchItem(
-                                title = stringResource(R.string.settings_item_spectrum_blackout_only_title),
-                                description = stringResource(R.string.settings_item_spectrum_blackout_only_desc),
-                                icon = Icons.Outlined.VisibilityOff,
-                                isChecked = appSettings.backgroundSpectrumBlackoutOnly,
-                                onCheckedChange = { blackoutOnly ->
-                                    onBackgroundSpectrumChange(true, appSettings.backgroundSpectrumStyle, blackoutOnly, appSettings.backgroundSpectrumGroove)
-                                }
-                            )
-                        }
-                    }
-                    SettingsSwitchItem(
-                        title = stringResource(R.string.settings_item_blackout_outlined_title),
-                        description = stringResource(R.string.settings_item_blackout_outlined_desc),
-                        icon = Icons.Outlined.DarkMode,
-                        isChecked = appSettings.blackoutOutlinedUi,
-                        onCheckedChange = onBlackoutOutlinedChange
-                    )
-                }
-            }
-
-            item {
+    // The settings in six pages (SettingsPages.kt); each group below is
+    // found by the search through its focusKey.
+    SettingsNavigator(
+        settings = appSettings,
+        versionName = versionName,
+        onClose = onClose,
+        onTitleClick = fredTap,
+        backEnabled = pageBackEnabled,
+    ) { page ->
+        when (page) {
+            SettingsPage.AUDIO -> {
                 SettingsGroupCard(
                     title = stringResource(R.string.settings_group_audio_sources),
+                    focusKey = "sources",
                     icon = Icons.Outlined.Source,
                     hue = Hue.Teal
                 ) {
@@ -926,11 +760,9 @@ fun SettingsScreenContent(
                         onCheckedChange = onStreamMicChange
                     )
                 }
-            }
-
-            item {
                 SettingsGroupCard(
                     title = stringResource(R.string.settings_group_audio),
+                    focusKey = "quality",
                     icon = Icons.Outlined.Tune,
                     hue = Hue.Violet
                 ) {
@@ -980,22 +812,20 @@ fun SettingsScreenContent(
                     }
                 }
             }
-
-            // The protocol comes first among the network choices: it decides
-            // how devices find, pair with and talk to each other.
-            if (protocolContent != null) item {
-                SettingsGroupCard(
-                    title = stringResource(R.string.w3_protocol_section),
-                    icon = Icons.Outlined.VerifiedUser,
-                    hue = Hue.Green
-                ) {
-                    protocolContent()
+            SettingsPage.CONNECTION -> {
+                if (protocolContent != null) {
+                    SettingsGroupCard(
+                        title = stringResource(R.string.w3_protocol_section),
+                        focusKey = "protocol",
+                        icon = Icons.Outlined.VerifiedUser,
+                        hue = Hue.Green
+                    ) {
+                        protocolContent()
+                    }
                 }
-            }
-
-            item {
                 SettingsGroupCard(
                     title = stringResource(R.string.settings_group_network),
+                    focusKey = "network",
                     icon = Icons.Outlined.SettingsEthernet,
                     hue = Hue.Primary
                 ) {
@@ -1046,11 +876,9 @@ fun SettingsScreenContent(
                         icon = Icons.Outlined.Info
                     )
                 }
-            }
-
-            item {
                 SettingsGroupCard(
                     title = stringResource(R.string.auto_connect_priorities_title),
+                    focusKey = "autoconnect",
                     icon = Icons.Outlined.Autorenew,
                     hue = Hue.Teal
                 ) {
@@ -1081,11 +909,9 @@ fun SettingsScreenContent(
                         }
                     }
                 }
-            }
-
-            item {
                 SettingsGroupCard(
                     title = stringResource(R.string.settings_group_usb),
+                    focusKey = "usb",
                     icon = Icons.Outlined.SettingsEthernet,
                     hue = Hue.Orange
                 ) {
@@ -1119,10 +945,10 @@ fun SettingsScreenContent(
                     }
                 }
             }
-
-            item {
+            SettingsPage.PROTOCOLS -> {
                 SettingsGroupCard(
                     title = stringResource(R.string.settings_group_server_protocols),
+                    focusKey = "server",
                     icon = Icons.Outlined.Hub,
                     hue = Hue.Tertiary
                 ) {
@@ -1266,13 +1092,177 @@ fun SettingsScreenContent(
                     SnapcastSettingsSection(appSettings = appSettings)
                 }
             }
-
-            item {
+            SettingsPage.APPEARANCE -> {
+                SettingsGroupCard(
+                    title = stringResource(R.string.settings_group_look),
+                    focusKey = "look",
+                    icon = Icons.Outlined.Palette,
+                    hue = Hue.Pink
+                ) {
+                    val canDynamic = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                    SettingsSwitchItem(
+                        title = stringResource(R.string.settings_item_dynamic_color_title),
+                        description = stringResource(
+                            if (canDynamic) R.string.settings_item_dynamic_color_desc else R.string.settings_item_dynamic_color_unavailable
+                        ),
+                        icon = Icons.Outlined.Wallpaper,
+                        isChecked = appSettings.dynamicColor && canDynamic,
+                        enabled = canDynamic,
+                        onCheckedChange = onDynamicColorChange
+                    )
+                    val systemCalm = LocalSystemCalmMotion.current
+                    SettingsSwitchItem(
+                        title = stringResource(R.string.settings_item_calm_motion_title),
+                        description = stringResource(
+                            if (systemCalm) R.string.settings_item_calm_motion_system else R.string.settings_item_calm_motion_desc
+                        ),
+                        icon = Icons.Outlined.Animation,
+                        isChecked = appSettings.calmMotion || systemCalm,
+                        enabled = !systemCalm,
+                        onCheckedChange = onCalmMotionChange
+                    )
+                    SettingsSwitchItem(
+                        title = stringResource(R.string.settings_item_background_spectrum_title),
+                        description = stringResource(R.string.settings_item_background_spectrum_desc),
+                        icon = Icons.Outlined.GraphicEq,
+                        isChecked = appSettings.backgroundSpectrumEnabled,
+                        onCheckedChange = { enabled ->
+                            onBackgroundSpectrumChange(enabled, appSettings.backgroundSpectrumStyle, appSettings.backgroundSpectrumBlackoutOnly, appSettings.backgroundSpectrumGroove)
+                        }
+                    )
+                    AnimatedVisibility(visible = appSettings.backgroundSpectrumEnabled) {
+                        Column {
+                            SettingsChoiceItem(
+                                title = stringResource(R.string.settings_item_spectrum_style_title),
+                                description = stringResource(R.string.settings_item_spectrum_style_desc),
+                                icon = Icons.Outlined.Equalizer,
+                                options = listOf(
+                                    ChoiceOption(
+                                        Icons.Outlined.Equalizer,
+                                        stringResource(R.string.spectrum_style_bars),
+                                        "BARS"
+                                    ),
+                                    ChoiceOption(
+                                        Icons.Outlined.GraphicEq,
+                                        stringResource(R.string.spectrum_style_wave),
+                                        "WAVE"
+                                    )
+                                ),
+                                selectedValue = appSettings.backgroundSpectrumStyle,
+                                selectedDescription = if (appSettings.backgroundSpectrumStyle == "WAVE")
+                                    stringResource(R.string.spectrum_style_wave_desc)
+                                else
+                                    stringResource(R.string.spectrum_style_bars_desc),
+                                onSelect = { style ->
+                                    onBackgroundSpectrumChange(true, style, appSettings.backgroundSpectrumBlackoutOnly, appSettings.backgroundSpectrumGroove)
+                                }
+                            )
+                            SettingsSliderItem(
+                                title = stringResource(R.string.settings_item_spectrum_groove_title),
+                                description = stringResource(R.string.settings_item_spectrum_groove_desc),
+                                icon = Icons.Outlined.AutoAwesome,
+                                value = appSettings.backgroundSpectrumGroove.toFloat(),
+                                range = 0f..160f,
+                                // A passi di 10 le tacche restano leggibili e
+                                // cadono su 50/100/150, cioe' soft/normal/hard.
+                                steps = ((160f - 0f) / 10f).toInt() - 1,
+                                valueSuffix = "",
+                                onValueChange = { groove ->
+                                    onBackgroundSpectrumChange(
+                                        true,
+                                        appSettings.backgroundSpectrumStyle,
+                                        appSettings.backgroundSpectrumBlackoutOnly,
+                                        groove.toInt()
+                                    )
+                                }
+                            )
+                            SettingsSwitchItem(
+                                title = stringResource(R.string.settings_item_spectrum_blackout_only_title),
+                                description = stringResource(R.string.settings_item_spectrum_blackout_only_desc),
+                                icon = Icons.Outlined.VisibilityOff,
+                                isChecked = appSettings.backgroundSpectrumBlackoutOnly,
+                                onCheckedChange = { blackoutOnly ->
+                                    onBackgroundSpectrumChange(true, appSettings.backgroundSpectrumStyle, blackoutOnly, appSettings.backgroundSpectrumGroove)
+                                }
+                            )
+                        }
+                    }
+                    SettingsSwitchItem(
+                        title = stringResource(R.string.settings_item_blackout_outlined_title),
+                        description = stringResource(R.string.settings_item_blackout_outlined_desc),
+                        icon = Icons.Outlined.DarkMode,
+                        isChecked = appSettings.blackoutOutlinedUi,
+                        onCheckedChange = onBlackoutOutlinedChange
+                    )
+                }
+                SettingsGroupCard(
+                    title = stringResource(R.string.settings_group_feedback),
+                    focusKey = "feedback",
+                    icon = Icons.Outlined.Vibration,
+                    hue = Hue.Teal
+                ) {
+                    SettingsSwitchItem(
+                        title = stringResource(R.string.settings_item_connection_sound_title),
+                        description = stringResource(R.string.settings_item_connection_sound_desc),
+                        icon = Icons.Outlined.VolumeUp,
+                        isChecked = appSettings.connectionSoundEnabled,
+                        onCheckedChange = onConnectionSoundChange
+                    )
+                    SettingsSwitchItem(
+                        title = stringResource(R.string.settings_item_disconnection_sound_title),
+                        description = stringResource(R.string.settings_item_disconnection_sound_desc),
+                        icon = Icons.Outlined.VolumeOff,
+                        isChecked = appSettings.disconnectionSoundEnabled,
+                        onCheckedChange = onDisconnectionSoundChange
+                    )
+                    SettingsSwitchItem(
+                        title = stringResource(R.string.settings_item_haptics_title),
+                        description = stringResource(R.string.settings_item_haptics_desc),
+                        icon = Icons.Outlined.Vibration,
+                        isChecked = appSettings.hapticsEnabled,
+                        onCheckedChange = onHapticsChange
+                    )
+                }
+            }
+            SettingsPage.SHORTCUTS -> {
                 var tileIpText by remember(appSettings.clientTileIp) { mutableStateOf(appSettings.clientTileIp) }
                 val focusManager = LocalFocusManager.current
 
+                // WFAS v3 first: it is the default (V3Access).
+                SettingsGroupCard(
+                    title = stringResource(R.string.v3_settings_group),
+                    focusKey = "v3access",
+                    icon = Icons.Outlined.Widgets,
+                    hue = Hue.Primary
+                ) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        SettingsClickableItem(
+                            title = stringResource(R.string.v3_settings_add_last),
+                            description = stringResource(R.string.v3_settings_add_last_desc),
+                            icon = Icons.Outlined.Add,
+                            onClick = { V3Access.requestLastTile(context) }
+                        )
+                    }
+                    SettingsInfoItem(
+                        title = stringResource(R.string.v3_settings_pair_tiles),
+                        description = stringResource(R.string.v3_settings_pair_tiles_desc),
+                        icon = Icons.Outlined.Headphones
+                    )
+                    SettingsInfoItem(
+                        title = stringResource(R.string.v3_widget_title),
+                        description = stringResource(R.string.v3_settings_widget_desc),
+                        icon = Icons.Outlined.Widgets
+                    )
+                    SettingsInfoItem(
+                        title = stringResource(R.string.v3_settings_shortcuts),
+                        description = stringResource(R.string.v3_settings_shortcuts_desc),
+                        icon = Icons.Outlined.Apps
+                    )
+                }
+
                 SettingsGroupCard(
                     title = stringResource(R.string.settings_tile_title),
+                    focusKey = "tile",
                     icon = Icons.Outlined.Widgets,
                     hue = Hue.Amber
                 ) {
@@ -1312,11 +1302,9 @@ fun SettingsScreenContent(
                         }
                     }
                 }
-            }
-
-            item {
                 SettingsGroupCard(
                     title = stringResource(R.string.settings_group_automation),
+                    focusKey = "automation",
                     icon = Icons.Outlined.Bolt,
                     hue = Hue.Amber
                 ) {
@@ -1328,98 +1316,11 @@ fun SettingsScreenContent(
                     )
                 }
             }
-
-            item {
-                SettingsGroupCard(
-                    title = Bilingual("Updates", "Aggiornamenti").text(),
-                    icon = Icons.Outlined.Update,
-                    hue = Hue.Green
-                ) {
-                    SettingsSwitchItem(
-                        title = Bilingual("Check for updates automatically", "Controlla aggiornamenti automaticamente").text(),
-                        description = Bilingual(
-                            "On launch, check GitHub for a newer release.",
-                            "All'avvio, controlla su GitHub se c'è una nuova versione."
-                        ).text(),
-                        icon = Icons.Outlined.Update,
-                        isChecked = appSettings.autoUpdateCheckEnabled,
-                        onCheckedChange = onAutoUpdateCheckChange
-                    )
-                    SettingsClickableItem(
-                        title = Bilingual("Check for updates now", "Controlla aggiornamenti ora").text(),
-                        description = if (checkingForUpdate)
-                            Bilingual("Checking…", "Controllo in corso…").text()
-                        else
-                            Bilingual("Tap to check GitHub now.", "Tocca per controllare ora su GitHub.").text(),
-                        icon = Icons.Outlined.Refresh,
-                        onClick = onCheckForUpdates
-                    )
-                }
-            }
-
-            item {
-                SettingsGroupCard(
-                    title = stringResource(R.string.settings_group_developer),
-                    icon = Icons.Outlined.DeveloperMode,
-                    hue = Hue.Orange
-                ) {
-                    SettingsSwitchItem(
-                        title = stringResource(R.string.settings_item_developer_title),
-                        description = stringResource(R.string.settings_item_developer_desc),
-                        icon = Icons.Outlined.Code,
-                        isChecked = appSettings.developerMode,
-                        onCheckedChange = onDeveloperModeChange
-                    )
-
-                    // The noise reduction works on v2 streams only: with v3 it sits
-                    // in the group of the older devices.
-                    if (!Wfas3Settings.isV3(appSettings)) AnimatedVisibility(visible = appSettings.developerMode) {
-                        Column {
-                            SettingsSwitchItem(
-                                title = stringResource(R.string.nr_title),
-                                description = stringResource(R.string.nr_desc),
-                                icon = Icons.Outlined.GraphicEq,
-                                isChecked = appSettings.noiseReductionEnabled,
-                                onCheckedChange = { on ->
-                                    onNoiseReductionChange(on, appSettings.noiseReductionStrength)
-                                }
-                            )
-                            AnimatedVisibility(visible = appSettings.noiseReductionEnabled) {
-                                Column {
-                                    SettingsSliderItem(
-                                        title = stringResource(R.string.nr_title),
-                                        description = stringResource(
-                                            R.string.nr_strength, appSettings.noiseReductionStrength
-                                        ),
-                                        icon = Icons.Outlined.Tune,
-                                        value = appSettings.noiseReductionStrength.toFloat(),
-                                        range = 0f..100f,
-                                        steps = 19,
-                                        valueSuffix = "%",
-                                        onValueChange = { v ->
-                                            onNoiseReductionChange(true, v.toInt())
-                                        }
-                                    )
-                                    SettingsSlat(color = MaterialTheme.colorScheme.surfaceContainer) {
-                                        Text(
-                                            text = stringResource(R.string.nr_hint),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // With v3, what only v2 still uses stays reachable here, for the
-            // older devices that can be reached from the client screen.
-            if (Wfas3Settings.isV3(appSettings)) item {
+            // Listed only while v3 is the protocol (settingsPagesFor).
+            SettingsPage.LEGACY -> {
                 SettingsGroupCard(
                     title = stringResource(R.string.home_legacy_title),
+                    focusKey = "legacy",
                     icon = Icons.Outlined.History,
                     hue = Hue.Neutral
                 ) {
@@ -1504,106 +1405,92 @@ fun SettingsScreenContent(
                     }
                 }
             }
-
-            item {
+            SettingsPage.ABOUT -> {
                 SettingsGroupCard(
-                    title = stringResource(R.string.settings_group_info),
-                    icon = Icons.Outlined.Info,
-                    hue = Hue.Neutral
+                    title = stringResource(R.string.settings_group_updates),
+                    focusKey = "updates",
+                    icon = Icons.Outlined.Update,
+                    hue = Hue.Green
                 ) {
-                    SettingsInfoItem(
-                        title = stringResource(R.string.license_info_title),
-                        description = stringResource(R.string.license_info_desc),
-                        icon = Icons.Outlined.VerifiedUser
+                    SettingsSwitchItem(
+                        title = stringResource(R.string.settings_item_auto_update_title),
+                        description = stringResource(R.string.settings_item_auto_update_desc),
+                        icon = Icons.Outlined.Update,
+                        isChecked = appSettings.autoUpdateCheckEnabled,
+                        onCheckedChange = onAutoUpdateCheckChange
                     )
                     SettingsClickableItem(
-                        title = stringResource(R.string.license_read_full_title),
-                        description = stringResource(R.string.license_read_full_desc),
-                        icon = Icons.Outlined.OpenInBrowser,
-                        onClick = {
-                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://eupl.eu/"))
-                            context.startActivity(intent)
-                        }
-                    )
-                    SettingsClickableItem(
-                        title = stringResource(R.string.licenses_open_source),
-                        description = stringResource(R.string.licenses_open_source_desc),
-                        icon = Icons.Outlined.Description,
-                        onClick = { showLicensesDialog = true }
-                    )
-                    SettingsClickableItem(
-                        title = stringResource(R.string.settings_item_show_intro_title),
-                        description = stringResource(R.string.settings_item_show_intro_desc),
-                        icon = Icons.Outlined.HelpOutline,
-                        onClick = onShowOnboarding
-                    )
-                    SettingsInfoItem(
-                        title = stringResource(R.string.developer_name),
-                        description = "Marco Morosi",
-                        icon = Icons.Outlined.Person
-                    )
-                    SettingsClickableItem(
-                        title = stringResource(R.string.support_kofi_title),
-                        description = stringResource(R.string.support_kofi_desc),
-                        icon = Icons.Outlined.LocalCafe,
-                        onClick = {
-                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://ko-fi.com/marcomorosi"))
-                            context.startActivity(intent)
-                        }
-                    )
-                    SettingsClickableItem(
-                        title = stringResource(R.string.settings_item_show_donation_title),
-                        description = stringResource(R.string.settings_item_show_donation_desc),
-                        icon = Icons.Outlined.Redeem,
-                        onClick = onShowDonation
-                    )
-                    SettingsClickableItem(
-                        title = stringResource(R.string.source_code_android),
-                        description = stringResource(R.string.source_code_view_on_github),
-                        icon = Icons.Outlined.Code,
-                        onClick = {
-                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/marcomorosi06/WiFiAudioStreaming-Android/"))
-                            context.startActivity(intent)
-                        }
-                    )
-                    SettingsClickableItem(
-                        title = stringResource(R.string.source_code_desktop),
-                        description = stringResource(R.string.source_code_view_on_github),
-                        icon = Icons.Outlined.Code,
-                        onClick = {
-                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/marcomorosi06/WiFiAudioStreaming-Desktop"))
-                            context.startActivity(intent)
-                        }
-                    )
-                    SettingsClickableItem(
-                        title = stringResource(R.string.source_code_protocol),
-                        description = stringResource(R.string.source_code_protocol_desc),
-                        icon = Icons.Outlined.Code,
-                        onClick = {
-                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/marcomorosi06/wfas-protocol"))
-                            context.startActivity(intent)
-                        }
+                        title = stringResource(R.string.settings_item_check_update_title),
+                        description = if (checkingForUpdate)
+                            stringResource(R.string.settings_item_check_update_checking)
+                        else
+                            stringResource(R.string.settings_item_check_update_desc),
+                        icon = Icons.Outlined.Refresh,
+                        onClick = onCheckForUpdates
                     )
                 }
-            }
+                SettingsGroupCard(
+                    title = stringResource(R.string.settings_group_developer),
+                    focusKey = "developer",
+                    icon = Icons.Outlined.DeveloperMode,
+                    hue = Hue.Orange
+                ) {
+                    SettingsSwitchItem(
+                        title = stringResource(R.string.settings_item_developer_title),
+                        description = stringResource(R.string.settings_item_developer_desc),
+                        icon = Icons.Outlined.Code,
+                        isChecked = appSettings.developerMode,
+                        onCheckedChange = onDeveloperModeChange
+                    )
 
-            item {
-                val versionName = remember {
-                    try { context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "?" }
-                    catch (e: Exception) { "?" }
+                    // The noise reduction works on v2 streams only: with v3 it sits
+                    // in the group of the older devices.
+                    if (!Wfas3Settings.isV3(appSettings)) AnimatedVisibility(visible = appSettings.developerMode) {
+                        Column {
+                            SettingsSwitchItem(
+                                title = stringResource(R.string.nr_title),
+                                description = stringResource(R.string.nr_desc),
+                                icon = Icons.Outlined.GraphicEq,
+                                isChecked = appSettings.noiseReductionEnabled,
+                                onCheckedChange = { on ->
+                                    onNoiseReductionChange(on, appSettings.noiseReductionStrength)
+                                }
+                            )
+                            AnimatedVisibility(visible = appSettings.noiseReductionEnabled) {
+                                Column {
+                                    SettingsSliderItem(
+                                        title = stringResource(R.string.nr_title),
+                                        description = stringResource(
+                                            R.string.nr_strength, appSettings.noiseReductionStrength
+                                        ),
+                                        icon = Icons.Outlined.Tune,
+                                        value = appSettings.noiseReductionStrength.toFloat(),
+                                        range = 0f..100f,
+                                        steps = 19,
+                                        valueSuffix = "%",
+                                        onValueChange = { v ->
+                                            onNoiseReductionChange(true, v.toInt())
+                                        }
+                                    )
+                                    SettingsSlat(color = MaterialTheme.colorScheme.surfaceContainer) {
+                                        Text(
+                                            text = stringResource(R.string.nr_hint),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 20.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "${stringResource(R.string.app_version_label)} $versionName",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                // Licence, project and help, with their actions as buttons (AboutSettings.kt).
+                AboutGroups(
+                    onShowLicences = { showLicensesDialog = true },
+                    onShowOnboarding = onShowOnboarding,
+                    onShowDonation = onShowDonation
+                )
             }
         }
     }
@@ -1656,8 +1543,8 @@ fun SettingsTextFieldItem(
                 SettingsRowIcon(icon)
                 Spacer(Modifier.width(16.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(text = title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                    Text(text = description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(text = title, style = SettingsRowTitle)
+                    Text(text = description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             OutlinedTextField(
@@ -1890,8 +1777,8 @@ fun SettingsSwitchItem(
                     .weight(1f)
                     .padding(horizontal = 14.dp)
             ) {
-                Text(text = title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text(text = description, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+                Text(text = title, style = SettingsRowTitle)
+                Text(text = description, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
             }
             Switch(
                 checked = isChecked,
@@ -1926,12 +1813,11 @@ fun SettingsChoiceItem(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = title,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.SemiBold
+                        style = SettingsRowTitle
                     )
                     Text(
                         text = description,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -1981,8 +1867,8 @@ fun <T> SettingsSelectionItem(
                 SettingsRowIcon(icon)
                 Spacer(Modifier.width(16.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(text = title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                    Text(text = description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(text = title, style = SettingsRowTitle)
+                    Text(text = description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Spacer(Modifier.width(16.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2046,12 +1932,11 @@ fun SettingsSliderItem(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = title,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.SemiBold
+                        style = SettingsRowTitle
                     )
                     Text(
                         text = description,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -3643,12 +3528,11 @@ fun SettingsInfoItem(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.SemiBold
+                    style = SettingsRowTitle
                 )
                 Text(
                     text = description,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -4894,24 +4778,60 @@ fun SettingsRowIcon(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SettingsGroupCard(
     title: String,
     icon: ImageVector,
     hue: Hue = Hue.Primary,
+    /** The key the settings search opens this group with (SettingsPages.kt). */
+    focusKey: String? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val tone = toneOf(hue)
-    Column(modifier = Modifier.fillMaxWidth()) {
+    val focus = LocalSettingsFocus.current
+    val requester = remember { BringIntoViewRequester() }
+    var flash by remember { mutableStateOf(false) }
+    if (focusKey != null && focus != null) {
+        LaunchedEffect(focus.key) {
+            if (focus.key == focusKey) {
+                // Once the page has slid in: show the group, then make it flash.
+                delay(320)
+                requester.bringIntoView()
+                focus.key = null
+                flash = true
+                delay(1400)
+                flash = false
+            }
+        }
+    }
+    val titleColor by animateColorAsState(
+        if (flash) tone.accent else MaterialTheme.colorScheme.onSurface,
+        Motion.defaultEffects(),
+        label = "groupFlash"
+    )
+    val swell by animateFloatAsState(if (flash) 1.18f else 1f, Motion.fastSpatial(), label = "groupSwell")
+    Column(modifier = Modifier.fillMaxWidth().bringIntoViewRequester(requester)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .padding(start = 6.dp, bottom = 10.dp)
                 .semantics { heading() }
         ) {
-            ShapeIcon(icon, tone.container, tone.onContainer, shape = MaterialShapes.Cookie6Sided, size = 36.dp, iconSize = 18.dp)
+            ShapeIcon(
+                icon,
+                if (flash) tone.accent else tone.container,
+                if (flash) MaterialTheme.colorScheme.surface else tone.onContainer,
+                shape = MaterialShapes.Cookie6Sided,
+                size = 36.dp,
+                iconSize = 18.dp,
+                modifier = Modifier.graphicsLayer {
+                    scaleX = swell
+                    scaleY = swell
+                }
+            )
             Spacer(Modifier.width(12.dp))
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            Text(title, style = SettingsGroupTitle, color = titleColor)
         }
         // One connected group: the slats have small corners, the group clips
         // the outer ones large; the gaps between slats show the page.

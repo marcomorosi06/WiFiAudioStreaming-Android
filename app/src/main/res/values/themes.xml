@@ -10,4 +10,11 @@
         <item name="postSplashScreenTheme">@style/Theme.WiFiAudioStreaming</item>
     </style>
 
+    <!-- Before Android 12 the splash already uses the app's colours; this
+         default only gives the style a value in every configuration. The
+         animated version is in values-v31. -->
+    <style name="Theme.WiFiAudioStreaming.Splash.App" parent="Theme.WiFiAudioStreaming.Splash">
+        <item name="windowSplashScreenBackground">@color/splash_app_background</item>
+    </style>
+
 </resources>

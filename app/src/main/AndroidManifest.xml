@@ -163,6 +163,76 @@
             </intent-filter>
         </service>
 
+        <!-- WFAS v3: the paired server used last, and one tile per paired server
+             (V3Access gives each its pairing; the label is replaced by the
+             server's name once it has one). -->
+        <service
+            android:name=".LastServerTileService"
+            android:icon="@drawable/ic_preview_client"
+            android:label="@string/v3_tile_last"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".PairTile1Service"
+            android:icon="@drawable/ic_preview_client"
+            android:label="@string/v3_tile_pair_label_1"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".PairTile2Service"
+            android:icon="@drawable/ic_preview_client"
+            android:label="@string/v3_tile_pair_label_2"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".PairTile3Service"
+            android:icon="@drawable/ic_preview_client"
+            android:label="@string/v3_tile_pair_label_3"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".PairTile4Service"
+            android:icon="@drawable/ic_preview_client"
+            android:label="@string/v3_tile_pair_label_4"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <receiver
+            android:name="com.cuscus.wifiaudiostreaming.PairsWidgetReceiver"
+            android:label="@string/v3_widget_title"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/pairs_widget_info" />
+        </receiver>
+
         <receiver
             android:name="com.cuscus.wifiaudiostreaming.ServerWidgetReceiver"
             android:label="@string/widget_server_name"

@@ -60,6 +60,7 @@ import androidx.compose.material.icons.filled.SpeakerGroup
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Usb
 import androidx.compose.material.icons.filled.VpnKey
+import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material3.Button
 import androidx.compose.material3.ElevatedCard
@@ -130,7 +131,7 @@ object Changelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
-            version = "1.3.0",
+            version = "2.0.0",
             date = Bilingual("November 2026", "Novembre 2026"),
             headline = Bilingual(
                 "Pair your devices once and they just connect, with a new look.",
@@ -165,8 +166,8 @@ object Changelog {
                     icon = Icons.Filled.Palette,
                     title = Bilingual("A new look", "Un aspetto nuovo"),
                     body = Bilingual(
-                        "Cleaner settings in groups, a violet palette of its own and calmer motion if you prefer it. On Android 12 and later you can still use your wallpaper colours.",
-                        "Impostazioni pi\u00f9 ordinate in gruppi, una tavolozza viola tutta sua e movimenti pi\u00f9 calmi, se li preferisci. Da Android 12 in poi puoi ancora usare i colori del tuo sfondo."
+                        "Settings in pages, with a search that takes you straight to any of them, a violet palette taken from the icon and calmer motion if you prefer it. On Android 12 and later you can still use your wallpaper colours; when they are off, from Android 13 the opening animation uses the app's colours too.",
+                        "Impostazioni in pagine, con una ricerca che ti porta dritto a ognuna, una tavolozza viola presa dall'icona e movimenti pi\u00f9 calmi, se li preferisci. Da Android 12 in poi puoi ancora usare i colori del tuo sfondo; quando sono spenti, da Android 13 anche l'animazione di apertura usa i colori dell'app."
                     )
                 ),
                 ChangelogItem(
@@ -202,6 +203,14 @@ object Changelog {
                     )
                 ),
                 ChangelogItem(
+                    icon = Icons.Filled.Widgets,
+                    title = Bilingual("Your servers one tap away", "I tuoi server a un tocco"),
+                    body = Bilingual(
+                        "A quick settings tile for the server you used last and one for each paired server, a widget with all of them, and a home screen shortcut for each: one tap to listen, another to stop. Add them from a server's menu. The WFAS v2 tile and widget are still there, now marked WFAS v2.",
+                        "Un riquadro delle impostazioni rapide per l'ultimo server usato e uno per ogni server abbinato, un widget con tutti e una scorciatoia nella schermata Home per ciascuno: un tocco per ascoltare, un altro per fermare. Aggiungili dal menu di un server. Il riquadro e il widget di WFAS v2 ci sono ancora, ora segnati WFAS v2."
+                    )
+                ),
+                ChangelogItem(
                     icon = Icons.Outlined.History,
                     title = Bilingual("Older devices still work", "I dispositivi vecchi funzionano ancora"),
                     body = Bilingual(
@@ -213,8 +222,8 @@ object Changelog {
                     icon = Icons.Filled.Computer,
                     title = Bilingual("Update the desktop app too", "Aggiorna anche l'app desktop"),
                     body = Bilingual(
-                        "WFAS v3 needs version 1.3 on both sides. Update the desktop app as well.",
-                        "WFAS v3 richiede la versione 1.3 su entrambi i lati. Aggiorna anche l'app desktop."
+                        "WFAS v3 needs version 2.0 on both sides. Update the desktop app as well.",
+                        "WFAS v3 richiede la versione 2.0 su entrambi i lati. Aggiorna anche l'app desktop."
                     ),
                     linkLabel = Bilingual("Open on GitHub", "Apri su GitHub"),
                     linkUrl = DESKTOP_RELEASES_URL,

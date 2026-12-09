@@ -14,7 +14,14 @@
     backs up or transfers: restoring an older copy of a pairing would hand its
     keys to two devices. They are encrypted with a Keystore key as well.
 -->
+<!--
+    wfas3_access.xml holds what the WFAS v3 tiles, widget and shortcuts show
+    (V3Access): the slot and the name of each paired server and which tile
+    shows which. The pairings themselves never leave the phone, so neither
+    does this: on another phone the slots would name other pairings.
+-->
 <full-backup-content>
     <exclude domain="sharedpref" path="wfas_secrets.xml" />
     <exclude domain="file" path="datastore/" />
+    <exclude domain="sharedpref" path="wfas3_access.xml" />
 </full-backup-content>

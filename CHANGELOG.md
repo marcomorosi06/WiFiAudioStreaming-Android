@@ -2,11 +2,17 @@
 
 All notable changes to WiFi Audio Streaming (Android). Version numbers are
 plain numbers (MAJOR.MINOR.PATCH); the tag is v<version>. Release notes of
-the versions before 1.3.0 are on the GitHub releases page and in the app
+the versions before 2.0.0 are on the GitHub releases page and in the app
 (What's new); the notes shown by app stores are in
 `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`.
 
-## 1.3.0 - 2026-12-07
+## 2.0.0 - 2026-12-07
+
+2.0.0 because WFAS v3, the new default, does not talk to 1.x: a phone with
+2.0 and a computer with 1.x (or the other way round) connect only after one
+of them turns WFAS v2 back on. Update both apps to 2.0. The desktop app's
+command line changed too in 2.0 (its own CHANGELOG lists how); nothing of
+that applies here: this app has no command line.
 
 ### The app
 
@@ -20,9 +26,35 @@ the versions before 1.3.0 are on the GitHub releases page and in the app
   a QR for listening in a browser.
 - Works on IPv6-only networks, kept to the local link; USB tethering is
   followed by itself.
-- New look: violet theme, optional wallpaper colours, calmer motion.
+- New look: a violet theme taken from the icon's lavender, optional
+  wallpaper colours, calmer motion. With the wallpaper colours off, the
+  animated splash screen uses the app's colours too (Android 13 and later,
+  from the launch after the change; Android 12 cannot change the splash, so
+  there it keeps the wallpaper colours).
+- Settings in pages (Audio, Connection, Server protocols, Appearance and
+  feedback, Shortcuts and automation, Older devices (WFAS v2) while v3 is
+  on, About), each with what it is set to on the list. Every page opens
+  with a live picture of its settings, in Material 3 Expressive shapes that
+  change as the settings are switched; About shows the app, its version and
+  licence, and groups its links as buttons. A search over every setting
+  opens the right page and shows the group. On a tablet or an unfolded
+  phone the list and the page sit side by side. The titles use a subset of
+  Google Sans Flex.
 - Links, NFC tags and automation apps can start the server or connect to a
   paired server with WFAS v3; pairing always stays in the app.
+- WFAS v3 outside the app: a Last server tile, a tile for each paired
+  server (up to four, with its name and its badge), the Paired servers
+  widget and a launcher shortcut for each server, all playing it with one
+  tap and stopping it with another. A server's menu in the app adds its
+  tile (Android 13 and later) or pins its shortcut. They read a snapshot of
+  the pairings (slot and name, no keys) that is never backed up, and every
+  request is checked again against the pairings before anything connects.
+- The client tile and widget of WFAS v2 are now called "Client Manager
+  (WFAS v2)"; without a fixed address the tile only opens the app (it used
+  to play the last v3 server: the Last server tile does that now). The
+  server widget shows "WFAS v3" and the number of pairings instead of the
+  address while v3 is on. The widgets follow the app's colours when the
+  wallpaper colours are off.
 - WFAS v2 is kept as legacy, off by default.
 - Keys stay on the phone, out of backups. New connection sounds.
 - Fixed: sending only the microphone right after installing the app no
@@ -37,6 +69,11 @@ the versions before 1.3.0 are on the GitHub releases page and in the app
 
 ### Licences
 
+- The title font of the settings, `res/font/title_flex.ttf`, is a subset of
+  Google Sans Flex 5.000 (SIL OFL 1.1), renamed "WFAS Title": its licence
+  and Google's trademark notes are in `assets/licenses/google-sans-flex/`,
+  pinned in `scripts/licence-copies.lock`. `scripts/make-title-font.py`
+  makes the same file, byte for byte, from the pinned font of google/fonts.
 - The licence texts are now in `app/src/main/assets/licenses/`, one file per
   text, with `README.txt` (which text covers which component, with the
   versions) and `files.txt`; Settings > About > Open-source licences lists

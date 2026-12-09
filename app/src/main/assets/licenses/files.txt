@@ -9,6 +9,8 @@ fiat-crypto/LICENSE-APACHE
 fiat-crypto/LICENSE-BSD-1
 fiat-crypto/LICENSE-MIT
 files.txt
+google-sans-flex/OFL.txt
+google-sans-flex/TRADEMARKS.md
 gson/LICENSE
 hacl-star/LICENSE-APACHE
 hacl-star/LICENSE-MIT

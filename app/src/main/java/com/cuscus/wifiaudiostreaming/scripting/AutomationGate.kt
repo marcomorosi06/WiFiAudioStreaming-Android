@@ -139,6 +139,12 @@ object AutomationGate {
          * paired server used last; with v2 it only opens the app.
          */
         object ConnectLast : TrustedAction
+        /**
+         * A tile, the widget or a shortcut of one paired server (V3Access):
+         * its slot and its name, checked again against the engine's pairings
+         * before anything connects.
+         */
+        data class ConnectPair(val slot: Int, val name: String) : TrustedAction
     }
 
     /**

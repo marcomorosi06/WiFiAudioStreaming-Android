@@ -97,6 +97,12 @@ import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.WifiFind
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Widgets
+import androidx.compose.material.icons.rounded.AddToHomeScreen
+import android.widget.Toast
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
@@ -1386,9 +1392,9 @@ private fun ServerCard(
                     LiveDot(scheme.primary)
                     Spacer(Modifier.width(6.dp))
                 }
-                IconButton(onClick = { feel.tap(); onRemove() }) {
-                    Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.w3_paired_remove) + " " + p.name)
-                }
+                // The server's own menu: a quick settings tile and a home screen
+                // shortcut that play it (V3Access), and removing the pairing.
+                ServerMenu(p, onRemove = { feel.tap(); onRemove() })
                 if (!active) {
                     Icon(
                         if (p.suspect) Icons.Rounded.Key else Icons.AutoMirrored.Rounded.KeyboardArrowRight,
@@ -1412,6 +1418,53 @@ private fun ServerCard(
                     modifier = Modifier.padding(top = 12.dp, end = 8.dp)
                 )
             }
+        }
+    }
+}
+
+/**
+ * The menu of a paired server's card: add its quick settings tile (Android 13
+ * and later), pin a shortcut to the home screen (where the launcher allows
+ * it), remove the pairing. A guest is never on this list: it cannot serve.
+ */
+@Composable
+private fun ServerMenu(p: Wfas3PairInfo, onRemove: () -> Unit) {
+    val context = LocalContext.current
+    val feel = rememberAppHaptics()
+    var open by remember { mutableStateOf(false) }
+    val saved = V3Access.SavedPair(p.slot, p.name, p.suspect)
+    Box {
+        IconButton(onClick = { feel.tap(); open = true }) {
+            Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.v3_menu_for, p.name.ifBlank { "?" }))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !p.suspect) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.v3_menu_tile)) },
+                    leadingIcon = { Icon(Icons.Rounded.Widgets, contentDescription = null) },
+                    onClick = {
+                        open = false
+                        V3Access.requestTile(context, saved) { done ->
+                            if (!done) Toast.makeText(context, R.string.v3_menu_tile_full, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                )
+            }
+            if (!p.suspect && V3Access.canPin(context)) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.v3_menu_pin)) },
+                    leadingIcon = { Icon(Icons.Rounded.AddToHomeScreen, contentDescription = null) },
+                    onClick = {
+                        open = false
+                        if (!V3Access.requestPin(context, saved)) Toast.makeText(context, R.string.v3_menu_pin_failed, Toast.LENGTH_LONG).show()
+                    }
+                )
+            }
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.w3_paired_remove), color = MaterialTheme.colorScheme.error) },
+                leadingIcon = { Icon(Icons.Rounded.Close, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                onClick = { open = false; onRemove() }
+            )
         }
     }
 }

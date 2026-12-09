@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The "Paired servers" widget of WFAS v3 (Wfas3Widget.kt). -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="250dp"
+    android:minHeight="180dp"
+    android:targetCellWidth="3"
+    android:targetCellHeight="3"
+    android:updatePeriodMillis="0"
+    android:resizeMode="horizontal|vertical"
+    android:description="@string/v3_widget_description"
+    android:previewLayout="@layout/widget_preview_pairs"
+    android:widgetCategory="home_screen" />

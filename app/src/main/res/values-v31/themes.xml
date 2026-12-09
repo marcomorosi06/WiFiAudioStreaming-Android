@@ -7,4 +7,13 @@
         <item name="windowSplashScreenAnimationDuration">1000</item>
         <item name="postSplashScreenTheme">@style/Theme.WiFiAudioStreaming</item>
     </style>
+
+    <!-- The splash in the app's own colours. From Android 13 MainActivity
+         makes it the splash theme of the next launches when the wallpaper
+         colours are off; the theme above, with the wallpaper colours, stays
+         in the manifest. -->
+    <style name="Theme.WiFiAudioStreaming.Splash.App" parent="Theme.WiFiAudioStreaming.Splash">
+        <item name="windowSplashScreenBackground">@color/splash_app_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon_animated_app</item>
+    </style>
 </resources>

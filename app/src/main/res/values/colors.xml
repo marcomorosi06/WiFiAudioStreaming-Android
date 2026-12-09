@@ -7,18 +7,24 @@
     <color name="teal_700">#FF018786</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
-    <color name="widget_preview_bg">#FDFBFF</color>
-    <color name="widget_preview_primary">#6750A4</color>
+    <color name="widget_preview_bg">#F9F1FF</color>
+    <color name="widget_preview_primary">#675395</color>
     <color name="widget_preview_on_primary">#FFFFFF</color>
-    <color name="widget_preview_secondary_container">#E8DEF8</color>
-    <color name="widget_preview_on_surface">#1D1B20</color>
-    <color name="widget_preview_on_surface_variant">#49454F</color>
-    <color name="splash_background">#FEF7FF</color>
-    <color name="splash_background_top">#F7F2FA</color>
-    <color name="splash_background_bottom">#FEF7FF</color>
-    <color name="splash_accent">#6650A4</color>
-    <color name="splash_icon_bg">#EADDFF</color>
-    <color name="notif_accent">#6750A4</color>
-    <color name="notif_volume_primary">#6750A4</color>
-    <color name="notif_volume_boost">#7D5260</color>
+    <color name="widget_preview_secondary_container">#E9DDFB</color>
+    <color name="widget_preview_on_surface">#1D1A24</color>
+    <color name="widget_preview_on_surface_variant">#4A4358</color>
+    <color name="splash_background">@color/splash_app_background</color>
+    <color name="splash_background_top">@color/splash_app_background_top</color>
+    <color name="splash_background_bottom">@color/splash_app_background</color>
+    <color name="splash_accent">@color/splash_app_accent</color>
+    <color name="splash_icon_bg">@color/splash_app_icon_bg</color>
+    <color name="notif_accent">#675395</color>
+    <color name="notif_volume_primary">#675395</color>
+    <color name="notif_volume_boost">#75527A</color>
+    <!-- The app's own splash colours (ui/theme/Color.kt roles): used before
+         Android 12 and, from Android 13, when the wallpaper colours are off. -->
+    <color name="splash_app_background">#FEF7FF</color>
+    <color name="splash_app_background_top">#F9F1FF</color>
+    <color name="splash_app_accent">#675395</color>
+    <color name="splash_app_icon_bg">#EADDFF</color>
 </resources>

@@ -1,6 +1,6 @@
 # Privacy Policy for WiFi Audio Streaming (Android)
 
-Last updated: November 2026 (app version 1.3)
+Last updated: December 2026 (app version 2.0)
 
 This policy describes what the **WiFi Audio Streaming** Android app sends,
 to whom, what it keeps on the device, and why it needs each permission.
@@ -114,7 +114,14 @@ The app makes no other connection to the internet.
   it. The system never backs up or transfers this folder. Every change is
   written before anything that depends on it is sent; if it cannot be
   written, WFAS v3 stops instead of going on. Guest pairings are kept in
-  memory only. You can erase everything in Settings > WFAS protocol.
+  memory only. You can erase everything in Settings > Connection > WFAS protocol.
+- **What the WFAS v3 tiles, widget and shortcuts show** (`wfas3_access`
+  preferences): for each paired server (guests excluded) its slot number and
+  its name, which tile shows which server, whether v3 is on, the server used
+  last and the one playing. No key and no address. Excluded from cloud
+  backup and device transfer. The names also appear where you put them: in
+  the quick settings, in the widget and, as launcher shortcuts, in your home
+  screen app, which keeps its own copy of a shortcut you pin.
 - **Random identifiers** for Snapcast (client and server), generated once.
 - No audio is recorded or saved: audio is processed in memory while
   streaming and discarded.

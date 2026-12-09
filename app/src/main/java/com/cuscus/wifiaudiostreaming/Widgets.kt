@@ -169,8 +169,10 @@ suspend fun updateWidgetState(context: Context, isStreaming: Boolean, isServer: 
         android.service.quicksettings.TileService.requestListeningState(context, android.content.ComponentName(context, ServerTileService::class.java))
         android.service.quicksettings.TileService.requestListeningState(context, android.content.ComponentName(context, ClientTileService::class.java))
     } catch (e: Exception) {
-        // Ignora: capita se le Tile non sono ancora state aggiunte dall'utente
+        // Nothing to do: it fails when the tiles have not been added.
     }
+    // The tiles and the widget of WFAS v3 show the session too.
+    V3Access.refresh(context)
 }
 
 class ServerWidget : GlanceAppWidget() {
@@ -180,12 +182,19 @@ class ServerWidget : GlanceAppWidget() {
         val bmpRadioOff = Icons.Rounded.RadioButtonUnchecked.toBitmap(context, 14f)
 
         provideContent {
-            GlanceTheme {
+            WfasGlanceTheme(context) {
                 val prefs = currentState<androidx.datastore.preferences.core.Preferences>()
                 val isStreaming = prefs[WidgetKeys.IS_STREAMING] ?: false
                 val isServer = prefs[WidgetKeys.IS_SERVER] ?: false
                 val active = isStreaming && isServer
-                val localIp = NetworkManager.getLocalIpAddress(context)
+                // With WFAS v3 the address does not matter (paired devices find the
+                // server by themselves): the line says which protocol serves.
+                val v3Snap = V3Access.read(context)
+                val localIp = if (v3Snap.v3On) {
+                    context.getString(R.string.v3_widget_server_line, v3Snap.pairs.size)
+                } else {
+                    NetworkManager.getLocalIpAddress(context)
+                }
 
                 Column(
                     modifier = GlanceModifier
@@ -296,6 +305,7 @@ class ServerWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget = ServerWidget()
 }
 
+/** The client widget of WFAS v2: the servers found on the network, by address. */
 class ClientWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val bmpHeadphones = Icons.Rounded.Headphones.toBitmap(context, 22f)
@@ -304,7 +314,7 @@ class ClientWidget : GlanceAppWidget() {
         val bmpNoDevices = Icons.Rounded.DevicesOther.toBitmap(context, 32f)
 
         provideContent {
-            GlanceTheme {
+            WfasGlanceTheme(context) {
                 val prefs = currentState<androidx.datastore.preferences.core.Preferences>()
                 val isStreaming = prefs[WidgetKeys.IS_STREAMING] ?: false
                 val isServer = prefs[WidgetKeys.IS_SERVER] ?: false

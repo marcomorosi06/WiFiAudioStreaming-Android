@@ -62,6 +62,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import com.cuscus.wifiaudiostreaming.data.AppSettings
 import com.cuscus.wifiaudiostreaming.data.SettingsDataStore
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -110,6 +111,8 @@ class MainActivity : ComponentActivity() {
     private val pendingStartServer = mutableStateOf(false)
     private val pendingStopStreaming = mutableStateOf(false)
     private val pendingConnectLast = mutableStateOf(false)
+    /** A paired server's tile, widget row or shortcut (V3Access): slot and name. */
+    private val pendingConnectPair = mutableStateOf<AutomationGate.TrustedAction.ConnectPair?>(null)
     private val forceDonation = mutableStateOf(false)
 
     /**
@@ -233,6 +236,20 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * The system draws the splash before any code of the app runs, from the
+     * theme it has for the app. From Android 13 the app can change that theme
+     * for the launches that follow: the app's colours when the wallpaper
+     * colours are off, the manifest theme (0) when they are on. Android 12
+     * has no such call, so there the splash keeps the wallpaper colours;
+     * before Android 12 it always has the app's colours.
+     */
+    private fun applySplashColours(dynamicColor: Boolean) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val theme = if (dynamicColor) 0 else R.style.Theme_WiFiAudioStreaming_Splash_App
+        runCatching { splashScreen.setSplashScreenTheme(theme) }
+    }
+
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { isGranted ->
             if (isGranted) {
@@ -290,6 +307,11 @@ class MainActivity : ComponentActivity() {
                 }.getOrDefault(false)
             }
             val calm = systemCalm || (appSettings?.calmMotion ?: false)
+            // The next launch's splash follows the wallpaper colours setting.
+            val savedDynamicColor = appSettings?.dynamicColor
+            LaunchedEffect(savedDynamicColor) {
+                if (savedDynamicColor != null) applySplashColours(savedDynamicColor)
+            }
             WiFiAudioStreamingTheme(dynamicColor = appSettings?.dynamicColor ?: true, calm = calm) {
 
                 val blackoutActive = BlackoutController.active.value
@@ -450,6 +472,7 @@ class MainActivity : ComponentActivity() {
                 AutomationGate.TrustedAction.StartServer -> pendingStartServer.value = true
                 AutomationGate.TrustedAction.StopStreaming -> pendingStopStreaming.value = true
                 AutomationGate.TrustedAction.ConnectLast -> pendingConnectLast.value = true
+                is AutomationGate.TrustedAction.ConnectPair -> pendingConnectPair.value = trusted
                 null -> Unit
             }
             return
@@ -463,6 +486,43 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             // The token, then what the command may carry for the protocol in use.
             AutomationIntake.admit(applicationContext, command)?.let { pendingCommand.value = it }
+        }
+    }
+
+    /**
+     * Plays the paired server a tile, a widget row or a shortcut asked for.
+     * The pairing it names must still be there, with the same slot and the
+     * same name, in the engine's own list: a slot taken by another pairing
+     * does not count. A pairing paused as a precaution opens pairing again.
+     * What the phone was streaming stops first, as for any connect command.
+     */
+    private fun connectPair(request: AutomationGate.TrustedAction.ConnectPair, v3On: Boolean, settings: AppSettings) {
+        val app = applicationContext
+        if (!v3On) {
+            Toast.makeText(app, R.string.v3_access_off, Toast.LENGTH_LONG).show()
+            return
+        }
+        lifecycleScope.launch {
+            val ready = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val engine = Wfas3Android.ensure(app, settings)
+                if (engine != null) Wfas3Android.refreshPairs()
+                engine != null
+            }
+            if (!ready) {
+                Toast.makeText(app, Wfas3Android.failureText(app), Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            val pair = Wfas3Android.pairs.value.firstOrNull {
+                !it.guest && it.slot == request.slot && it.name.trim() == request.name.trim()
+            }
+            when {
+                pair == null -> Toast.makeText(app, app.getString(R.string.v3_shortcut_gone_named, request.name.trim()), Toast.LENGTH_LONG).show()
+                pair.suspect -> Wfas3UiState.openClientPair(pair)
+                else -> {
+                    if (NetworkManager.isStreamingCurrent.value || NetworkManager.isServerStreaming) ScriptExecutor.stop(this@MainActivity)
+                    startClientChecked { viewModel.connectV3(pair.slot) }
+                }
+            }
         }
     }
 
@@ -770,6 +830,49 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        // A paired server's tile, widget row or shortcut (connectPair).
+        LaunchedEffect(pendingConnectPair.value) {
+            val request = pendingConnectPair.value ?: return@LaunchedEffect
+            pendingConnectPair.value = null
+            // Clearing the key restarts this effect and cancels it: the work
+            // runs on the Activity's scope, past this point.
+            connectPair(request, v3On, currentSettings)
+        }
+
+        // The tiles, the widget and the shortcuts of WFAS v3 work from a
+        // snapshot (V3Access): it follows the engine's pairings once they have
+        // been read, the protocol, the server used last and the one playing.
+        val accessPairs by Wfas3Android.pairs.collectAsStateWithLifecycle()
+        val accessClient by Wfas3Android.clientState.collectAsStateWithLifecycle()
+        var accessPairsRead by remember { mutableStateOf(false) }
+        LaunchedEffect(v3On) {
+            accessPairsRead = false
+            if (v3On) {
+                accessPairsRead = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val engine = Wfas3Android.ensure(context, currentSettings)
+                    if (engine != null) Wfas3Android.refreshPairs()
+                    engine != null
+                }
+            }
+        }
+        val playingPair = when (val c = accessClient) {
+            is com.cuscus.wifiaudiostreaming.wfas3.Wfas3ClientState.Searching -> c.pair
+            is com.cuscus.wifiaudiostreaming.wfas3.Wfas3ClientState.Connecting -> c.pair
+            is com.cuscus.wifiaudiostreaming.wfas3.Wfas3ClientState.Connected -> c.pair
+            is com.cuscus.wifiaudiostreaming.wfas3.Wfas3ClientState.Waiting -> c.pair
+            else -> -1
+        }
+        LaunchedEffect(accessPairs, accessPairsRead, v3On, currentSettings.v3LastPair, playingPair, currentSettings.dynamicColor) {
+            V3Access.sync(
+                context,
+                pairs = if (accessPairsRead) accessPairs else null,
+                v3On = v3On,
+                lastPair = currentSettings.v3LastPair,
+                playingPair = playingPair,
+                dynamicColor = currentSettings.dynamicColor,
+            )
+        }
+
         LaunchedEffect(pendingCommand.value) {
             pendingCommand.value?.let { command ->
                 executeScriptCommand(command, external = true)
@@ -987,7 +1090,8 @@ class MainActivity : ComponentActivity() {
             onUsbModeChange = viewModel::setUsbMode,
             onUsbLatencyChange = viewModel::setUsbLatency,
             onOpenUsbTetherSettings = viewModel::openUsbTetherSettings,
-            onWfasModeChange = viewModel::setWfasMode
+            onWfasModeChange = viewModel::setWfasMode,
+            pageBackEnabled = !showScriptingScreen.value
         )
 
         val v3PairsForScripts by Wfas3Android.pairs.collectAsStateWithLifecycle()

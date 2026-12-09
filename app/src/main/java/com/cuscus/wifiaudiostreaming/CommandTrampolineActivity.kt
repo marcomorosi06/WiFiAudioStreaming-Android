@@ -32,7 +32,7 @@ import com.cuscus.wifiaudiostreaming.scripting.AutomationGate
  * what it hands to MainActivity is a single-use nonce rather than a bare
  * action.
  *
- * Connecting to a given address is the most sensitive of the three, since it
+ * Connecting to a given address is the most sensitive of these, since it
  * points the audio path, microphone included, at whatever host it is handed.
  * Start and stop use the same door: every caller we have - tiles, widgets,
  * shortcuts - lives inside the app, so none of them needs a public one.
@@ -50,6 +50,13 @@ class CommandTrampolineActivity : Activity() {
             ACTION_START_SERVER   -> AutomationGate.TrustedAction.StartServer
             ACTION_STOP_STREAMING -> AutomationGate.TrustedAction.StopStreaming
             ACTION_CONNECT_LAST   -> AutomationGate.TrustedAction.ConnectLast
+            ACTION_CONNECT_PAIR   -> {
+                val slot = intent.getIntExtra(EXTRA_PAIR_SLOT, -1)
+                val name = intent.getStringExtra(EXTRA_PAIR_NAME)
+                // A name is a pairing's as the app shows it: short, no control characters.
+                if (slot < 0 || name.isNullOrBlank() || name.length > MAX_PAIR_NAME || name.any { it.isISOControl() }) null
+                else AutomationGate.TrustedAction.ConnectPair(slot, name)
+            }
             else -> null
         }
 
@@ -60,7 +67,8 @@ class CommandTrampolineActivity : Activity() {
             forward.putExtra(AutomationGate.EXTRA_HANDOFF, AutomationGate.issueHandoff(trusted))
             forward.addFlags(
                 if (trusted is AutomationGate.TrustedAction.ConnectClient ||
-                    trusted is AutomationGate.TrustedAction.ConnectLast
+                    trusted is AutomationGate.TrustedAction.ConnectLast ||
+                    trusted is AutomationGate.TrustedAction.ConnectPair
                 ) {
                     // Connect starts from a clean screen, as it did before.
                     Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
@@ -86,5 +94,10 @@ class CommandTrampolineActivity : Activity() {
         /** The client tile without a fixed address (WFAS v3: the server used last). */
         const val ACTION_CONNECT_LAST   = "com.cuscus.wifiaudiostreaming.internal.CONNECT_LAST"
         const val EXTRA_CLIENT_IP = "CONNECT_CLIENT_IP"
+        /** A paired server's tile, widget row or shortcut (WFAS v3): its slot and name. */
+        const val ACTION_CONNECT_PAIR   = "com.cuscus.wifiaudiostreaming.internal.CONNECT_PAIR"
+        const val EXTRA_PAIR_SLOT = "CONNECT_PAIR_SLOT"
+        const val EXTRA_PAIR_NAME = "CONNECT_PAIR_NAME"
+        private const val MAX_PAIR_NAME = 128
     }
 }
