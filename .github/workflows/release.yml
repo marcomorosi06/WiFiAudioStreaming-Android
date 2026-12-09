@@ -1,0 +1,506 @@
+name: Release
+
+# For every v* tag:
+#   0. checks: the tag names the app's version (versionName; a "## <version> -
+#      <date>" section in CHANGELOG.md; the latest entry of Changelog.kt; the
+#      fastlane notes of the versionCode); the WFAS v3 module is the pinned one
+#      (its MANIFEST.sha256 files); every licence text is pinned and still the
+#      upstream one (scripts/check-licence-copies.py --online); the Gradle
+#      wrapper is Gradle's; the dependency verification file and the licence
+#      inventory are there. If any fails, nothing else runs;
+#   lint: Android lint on the release variant;
+#   1. build: the unsigned release APK, twice, in the environment IzzyOnDroid's
+#      recipes provision (Debian bookworm, OpenJDK 17, the pinned SDK, NDK and
+#      CMake), with every Gradle download checked strictly against
+#      scripts/gradle-verification-metadata.xml. The second build runs from
+#      another folder, in another time zone, with another umask and on two CPU
+#      cores only;
+#   2. izzyondroid: IzzyOnDroid's own builder (rbtlog) rebuilds the tag from the
+#      recipe in .github/izzyondroid/;
+#   3. compare: the three APKs must be byte-identical (a diffoscope report
+#      otherwise);
+#   sources: meanwhile, the source of the tag in one archive;
+#   4. draft: only then the unsigned APK and the source, with a build provenance
+#      attestation, go into a draft release of the tag.
+#
+# The release key never leaves your computer: download the unsigned APK from
+# the draft, sign it there with scripts/sign-release.sh (apksigner, without
+# re-aligning it; it checks the result as IzzyOnDroid will and writes
+# SHA256SUMS), attach the signed APK and SHA256SUMS to the draft in place of the
+# unsigned APK and publish the release (BUILDING.md, "Releasing").
+# verify-release.yml then rebuilds the published release once more, exactly as
+# IzzyOnDroid will.
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing v* tag to build and check"
+        required: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: release-${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+  APP_ID: com.cuscus.wifiaudiostreaming
+  NAME: wifi-audio-streaming-android
+  # Keep these the same as app/build.gradle.kts and the recipe.
+  NDK_VERSION: "27.2.12479018"
+  CMAKE_VERSION: "3.22.1"
+  PLATFORM: "android-36"
+  BUILD_TOOLS: "35.0.0"
+  # IzzyOnDroid's builder, the code its verification server runs. To move it:
+  # git ls-remote https://codeberg.org/IzzyOnDroid/rbtlog.git refs/heads/izzy/log
+  RBTLOG_REPOSITORY: https://codeberg.org/IzzyOnDroid/rbtlog.git
+  RBTLOG_COMMIT: 6c87365f322dd458fe79dd4870bf0e54696760b6
+  # Android command line tools as IzzyOnDroid's recipes provision them.
+  CMDLINE_TOOLS_VERSION: "12.0"
+  CMDLINE_TOOLS_URL: https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+  CMDLINE_TOOLS_SHA256: 2d2d50857e4eb553af5a6dc3ad507a17adf43d115264b1afc116f95c92e5e258
+
+jobs:
+  checks:
+    name: Check the tag, the WFAS module and the licences
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+
+      - name: Check the tag names the app's version
+        run: |
+          name="$(sed -n 's/^ *versionName = "\(.*\)"$/\1/p' app/build.gradle.kts)"
+          code="$(sed -n 's/^ *versionCode = \([0-9]*\)$/\1/p' app/build.gradle.kts)"
+          [ -n "$name" ] && [ -n "$code" ] || { echo "::error::no versionName or versionCode in app/build.gradle.kts"; exit 1; }
+          if ! [[ "$name" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::versionName $name is not MAJOR.MINOR.PATCH"
+            exit 1
+          fi
+          if [ "$TAG" != "v$name" ]; then
+            echo "::error::Tag $TAG does not match versionName $name (expected v$name)"
+            exit 1
+          fi
+          if ! grep -q "^## $name - [0-9]\{4\}-[0-9]\{2\}-[0-9]\{2\}$" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no section \"## $name - <YYYY-MM-DD>\""
+            exit 1
+          fi
+          latest="$(sed -n 's/^ *version = "\(.*\)",$/\1/p' app/src/main/java/com/cuscus/wifiaudiostreaming/Changelog.kt | head -n 1)"
+          if [ "$latest" != "$name" ]; then
+            echo "::error::The latest entry of Changelog.kt is $latest, not $name"
+            exit 1
+          fi
+          if [ ! -s "fastlane/metadata/android/en-US/changelogs/$code.txt" ]; then
+            echo "::error::fastlane/metadata/android/en-US/changelogs/$code.txt is missing (versionCode $code)"
+            exit 1
+          fi
+          echo "Version $name ($code)"
+
+      - name: Check the WFAS v3 module is the pinned one
+        run: |
+          ( cd app/src/main/cpp/wfas3 && sha256sum --strict --quiet -c MANIFEST.sha256 )
+          ( cd app/src/main/cpp/wfas3/core/third_party && sha256sum --strict --quiet -c MANIFEST.sha256 )
+
+      - name: Check the licence texts, online
+        run: python3 -I scripts/check-licence-copies.py --online
+
+      - name: Check the pinned files are there
+        run: |
+          for f in scripts/gradle-verification-metadata.xml licence-inventory.lock scripts/licence-copies.lock; do
+            if [ ! -f "$f" ]; then
+              echo "::error::$f is missing: make it as BUILDING.md, \"Once, before the first release\", says, read it and commit it"
+              exit 1
+            fi
+          done
+          if grep -q " UNKNOWN$" licence-inventory.lock; then
+            echo "::error::licence-inventory.lock still has UNKNOWN lines"
+            exit 1
+          fi
+          if ! grep -q "^lib/arm64-v8a/libwfas3\.so " licence-inventory.lock; then
+            echo "::error::licence-inventory.lock names no native library: rewrite it with -PwriteLicenceInventory=true"
+            exit 1
+          fi
+
+      - name: Validate the Gradle wrapper
+        uses: gradle/actions/wrapper-validation@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+
+  lint:
+    name: Android lint
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install the NDK and CMake
+        run: |
+          sdk="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          yes | "$sdk/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" "cmake;$CMAKE_VERSION" > /dev/null
+
+      - name: Lint the release variant
+        run: ./gradlew :app:lintRelease --no-build-cache --no-configuration-cache --no-daemon
+
+      - name: Upload the lint report
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: lint-report
+          path: app/build/reports/lint-results-release.*
+          if-no-files-found: ignore
+
+  build:
+    name: Build unsigned release APK (${{ matrix.build }})
+    needs: checks
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - build: first
+            dir: wfas
+            tz: UTC
+            umask: "0022"
+            cpus: ""
+          - build: second
+            dir: rebuild/another-folder
+            tz: Pacific/Auckland
+            umask: "0002"
+            cpus: "0,1"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    container:
+      image: debian:bookworm-slim
+    env:
+      ANDROID_HOME: /opt/sdk
+      ANDROID_SDK_ROOT: /opt/sdk
+      JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
+      TZ: ${{ matrix.tz }}
+    steps:
+      - name: Install build tools
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          mkdir -p /usr/share/man/man1
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git wget unzip tzdata openjdk-17-jdk-headless
+          java -version
+
+      - name: Check out the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          path: ${{ matrix.dir }}
+          persist-credentials: false
+
+      - name: Install the Android SDK, NDK and CMake (as the recipe does)
+        run: |
+          mkdir -p "$ANDROID_HOME/cmdline-tools"
+          wget -q -O /tmp/tools.zip -- "$CMDLINE_TOOLS_URL"
+          sha256sum -c <<< "$CMDLINE_TOOLS_SHA256  /tmp/tools.zip"
+          unzip -q -d "$ANDROID_HOME/cmdline-tools" /tmp/tools.zip
+          mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/$CMDLINE_TOOLS_VERSION"
+          rm /tmp/tools.zip
+          tools="$ANDROID_HOME/cmdline-tools/$CMDLINE_TOOLS_VERSION/bin/sdkmanager"
+          ( yes || true ) | "$tools" --sdk_root="$ANDROID_HOME" --licenses > /dev/null
+          "$tools" --sdk_root="$ANDROID_HOME" --install "build-tools;$BUILD_TOOLS" "cmake;$CMAKE_VERSION" \
+            "ndk;$NDK_VERSION" "platforms;$PLATFORM" > /dev/null
+
+      - name: Build the unsigned release APK (as the recipe does)
+        working-directory: ${{ matrix.dir }}
+        env:
+          UMASK: ${{ matrix.umask }}
+          CPUS: ${{ matrix.cpus }}
+        run: |
+          umask "$UMASK"
+          cp scripts/gradle-verification-metadata.xml gradle/verification-metadata.xml
+          run=(./gradlew clean assembleRelease --dependency-verification=strict --no-build-cache --no-configuration-cache --no-daemon)
+          if [ -n "$CPUS" ]; then taskset -c "$CPUS" "${run[@]}"; else "${run[@]}"; fi
+
+      - name: Name and hash the APK
+        id: apk
+        working-directory: ${{ matrix.dir }}
+        env:
+          BUILD: ${{ matrix.build }}
+        run: |
+          if [ "$BUILD" = first ]; then name="$NAME-${TAG}-unsigned.apk"; else name="second-build-${TAG}-unsigned.apk"; fi
+          cp app/build/outputs/apk/release/app-release-unsigned.apk "$GITHUB_WORKSPACE/$name"
+          sha=$(sha256sum "$GITHUB_WORKSPACE/$name" | cut -d ' ' -f 1)
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          {
+            echo "### $name ($BUILD build)"
+            echo
+            echo "| | |"
+            echo "|---|---|"
+            echo "| SHA-256 | \`$sha\` |"
+            echo "| Commit | \`$(git rev-parse HEAD)\` |"
+            echo "| Folder, time zone, umask | \`$PWD\`, \`$TZ\`, \`$(umask)\` |"
+            echo "| Image | \`debian:bookworm-slim\` |"
+            echo "| JDK | \`$(java -version 2>&1 | head -n 1)\` |"
+            echo "| NDK, CMake | \`$NDK_VERSION\`, \`$CMAKE_VERSION\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload R8's mapping (to read stack traces of this release)
+        if: matrix.build == 'first'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: mapping-${{ env.TAG }}
+          path: ${{ matrix.dir }}/app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: error
+
+      - name: Upload the unsigned APK
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          # Relative to the workspace: in a container job github.workspace is
+          # the runner's path, not the container's.
+          path: ${{ steps.apk.outputs.name }}
+          archive: false
+          if-no-files-found: error
+
+  izzyondroid:
+    name: Rebuild with IzzyOnDroid's builder
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    outputs:
+      sha256: ${{ steps.result.outputs.sha256 }}
+    steps:
+      - name: Check out the recipe
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+          sparse-checkout: .github/izzyondroid
+
+      - name: Get IzzyOnDroid's builder (rbtlog)
+        run: |
+          git clone --quiet --filter=blob:none --no-checkout "$RBTLOG_REPOSITORY" rbtlog
+          git -C rbtlog -c advice.detachedHead=false checkout --quiet "$RBTLOG_COMMIT"
+          git -C rbtlog log -1 --format='rbtlog %H %ci %s'
+          python3 -m venv venv
+          venv/bin/pip install --quiet -r rbtlog/requirements.txt
+
+      - name: Build the tag as IzzyOnDroid's verification server does
+        run: |
+          sed "s/@TAG@/${TAG}/" ".github/izzyondroid/${APP_ID}.yml" > "rbtlog/recipes/${APP_ID}.yml"
+          mkdir -p "$RUNNER_TEMP/apks"
+          cd rbtlog
+          # No signed APK yet (":none"): build only. Default timeouts, as on IzzyOnDroid's server.
+          ../venv/bin/python scripts/build.py --local --keep-apks "$RUNNER_TEMP/apks" -v docker \
+            "${APP_ID}:${TAG}::none" > "$RUNNER_TEMP/result.json"
+
+      - name: Read the result
+        id: result
+        run: |
+          # With ":none" build.py exits 0 even when the build fails: the JSON says.
+          sha=$(python3 - "$RUNNER_TEMP/result.json" <<'EOF'
+          import json, sys
+          [result] = json.load(open(sys.argv[1]))
+          if result["error"] or not result["built_unsigned_apk_sha256"]:
+              print(f"::error::IzzyOnDroid's builder failed: {result['error']}", file=sys.stderr)
+              sys.exit(1)
+          print(result["built_unsigned_apk_sha256"])
+          EOF
+          )
+          echo "sha256=$sha" >> "$GITHUB_OUTPUT"
+          echo "### IzzyOnDroid's builder: \`$sha\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the rebuilt APK
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: izzyondroid-rebuild
+          path: ${{ runner.temp }}/apks/
+          if-no-files-found: ignore
+
+  sources:
+    name: Pack the source
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      name: ${{ steps.archive.outputs.name }}
+      sha256: ${{ steps.archive.outputs.sha256 }}
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+
+      - name: Pack the source of the tag
+        id: archive
+        run: |
+          name="$NAME-${TAG}-source.tar.xz"
+          # git archive gives the same tar for the same commit; one xz thread
+          # gives the same archive.
+          git archive --format=tar --prefix="$NAME-${TAG#v}/" HEAD | xz -T1 -9 > "$name"
+          sha=$(sha256sum "$name" | cut -d ' ' -f 1)
+          {
+            echo "name=$name"
+            echo "sha256=$sha"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Upload the source archive
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          path: ${{ steps.archive.outputs.name }}
+          archive: false
+          if-no-files-found: error
+
+  compare:
+    name: Compare the three builds
+    needs: [build, izzyondroid]
+    if: always() && !cancelled() && needs.build.result != 'skipped' && needs.izzyondroid.result != 'skipped'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      sha256: ${{ steps.compare.outputs.sha256 }}
+    steps:
+      - name: Download the APKs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: apks
+
+      - name: Compare
+        id: compare
+        env:
+          IZZY: ${{ needs.izzyondroid.outputs.sha256 }}
+        run: |
+          # The hashes of the two builds are taken here, from the APKs themselves.
+          first=$(find apks -name "$NAME-${TAG}-unsigned.apk" -type f | head -n 1)
+          second=$(find apks -name "second-build-${TAG}-unsigned.apk" -type f | head -n 1)
+          FIRST=""; SECOND=""
+          if [ -n "$first" ]; then FIRST=$(sha256sum "$first" | cut -d ' ' -f 1); fi
+          if [ -n "$second" ]; then SECOND=$(sha256sum "$second" | cut -d ' ' -f 1); fi
+          echo "first build:           ${FIRST:-none}"
+          echo "second build:          ${SECOND:-none}"
+          echo "IzzyOnDroid's builder: ${IZZY:-none}"
+          if [ -z "$FIRST" ] || [ "$FIRST" != "$SECOND" ] || [ "$FIRST" != "$IZZY" ]; then
+            echo "::error::The builds differ (or one failed), so IzzyOnDroid would not be able to reproduce this APK. No draft release: see the diffoscope report."
+            exit 1
+          fi
+          echo "sha256=$FIRST" >> "$GITHUB_OUTPUT"
+          echo "### Reproducible: three builds, one APK (\`$FIRST\`)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Explain the difference
+        if: failure()
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends diffoscope-minimal
+          first=$(find apks -name "$NAME-*-unsigned.apk" -type f | head -n 1)
+          : > diffoscope.txt
+          if [ -z "$first" ]; then
+            echo "The first build has no APK (it failed): nothing to compare." | tee -a diffoscope.txt
+            exit 0
+          fi
+          for other in $(find apks -type f -name 'second-build-*-unsigned.apk'; find apks -type f -name "*${APP_ID}*.apk"); do
+            echo "=== $first vs $other" >> diffoscope.txt
+            diffoscope --text - "$first" "$other" >> diffoscope.txt || true
+          done
+          head -c 60000 diffoscope.txt >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Upload the diffoscope report
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: diffoscope
+          path: diffoscope.txt
+          if-no-files-found: ignore
+
+  draft:
+    name: Draft the release
+    needs: [build, compare, sources, lint]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Download the unsigned APK
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ env.NAME }}-${{ env.TAG }}-unsigned.apk
+          path: draft
+
+      - name: Download the source archive
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.sources.outputs.name }}
+          path: draft
+
+      - name: Check what was downloaded
+        env:
+          UNSIGNED_SHA256: ${{ needs.compare.outputs.sha256 }}
+          SOURCE_NAME: ${{ needs.sources.outputs.name }}
+          SOURCE_SHA256: ${{ needs.sources.outputs.sha256 }}
+        run: |
+          sha256sum -c <<< "$UNSIGNED_SHA256  draft/$NAME-${TAG}-unsigned.apk"
+          sha256sum -c <<< "$SOURCE_SHA256  draft/$SOURCE_NAME"
+
+      - name: Attest the build provenance
+        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        with:
+          subject-path: draft/*
+
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UNSIGNED_SHA256: ${{ needs.compare.outputs.sha256 }}
+          SOURCE_NAME: ${{ needs.sources.outputs.name }}
+          SOURCE_SHA256: ${{ needs.sources.outputs.sha256 }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          apk="$NAME-${TAG}-unsigned.apk"
+          {
+            echo "WiFi Audio Streaming ${TAG#v} for Android. What changed: CHANGELOG.md, section ${TAG#v}."
+            echo
+            echo "unsigned-sha256: \`$UNSIGNED_SHA256\`"
+            echo
+            echo "Built twice, and rebuilt identical by IzzyOnDroid's builder, in [this run]($RUN_URL)."
+            echo
+            echo "Source of the APK: \`$SOURCE_NAME\`, SHA-256 \`$SOURCE_SHA256\`."
+          } > notes.md
+          if draft=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2> /dev/null); then
+            if [ "$draft" != true ]; then
+              echo "::error::The release of $TAG is already published: not touched."
+              exit 1
+            fi
+            gh release upload "$TAG" "draft/$apk" "draft/$SOURCE_NAME" --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file notes.md
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+              --title "${TAG#v}" --notes-file notes.md "draft/$apk" "draft/$SOURCE_NAME"
+          fi
+          {
+            echo "### Draft release of \`$TAG\` ready"
+            echo
+            echo "Download \`$apk\` (SHA-256 \`$UNSIGNED_SHA256\`) and \`$SOURCE_NAME\`, then sign on your computer:"
+            echo
+            echo "\`scripts/sign-release.sh --ks /path/to/release.jks --expect $UNSIGNED_SHA256 $apk $SOURCE_NAME\`"
+            echo
+            echo "Attach \`$NAME-${TAG}.apk\` and \`SHA256SUMS\` to the draft, delete \`$apk\` from it and publish the release."
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -17,6 +17,7 @@
 
 package com.cuscus.wifiaudiostreaming.wfas3
 
+import android.os.Build
 import java.io.IOException
 import java.net.Inet4Address
 import java.net.Inet6Address
@@ -776,7 +777,7 @@ class Wfas3Engine(
 
     private fun closeGroups() {
         for (g in groups.values) {
-            try { g.key?.drop() } catch (_: Exception) { }
+            dropKey(g)
             try { g.ch.close() } catch (_: Exception) { }
         }
         groups.clear()
@@ -1141,6 +1142,11 @@ class Wfas3Engine(
         if (!a.isLocalGroup()) return
         // Waiting for the cable: no group is joined anywhere else meanwhile.
         if (waitingForCable) return
+        // DatagramChannel.join and MembershipKey exist on Android from API 26
+        // (8.0) only; below it the call would fail with NoSuchMethodError, which
+        // the catch below does not take. Below 26 no group is joined, as when
+        // a join fails: the session still works for control.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         groups[a]?.let { it.sessions.add(session); return }
         val sel = selector ?: return
         try {
@@ -1176,8 +1182,14 @@ class Wfas3Engine(
         g.sessions.remove(session)
         if (g.sessions.isNotEmpty()) return
         groups.remove(a)
-        try { g.key?.drop() } catch (_: Exception) { }
+        dropKey(g)
         try { g.ch.close() } catch (_: Exception) { }
+    }
+
+    /** Leaves the group of [g]; there is a key only from API 26 (see groupJoin). */
+    private fun dropKey(g: Group) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        try { g.key?.drop() } catch (_: Exception) { }
     }
 
     companion object {

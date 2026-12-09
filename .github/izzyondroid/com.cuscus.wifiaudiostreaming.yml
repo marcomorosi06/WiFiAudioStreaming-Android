@@ -1,0 +1,43 @@
+---
+# Build recipe for IzzyOnDroid's reproducible builds (rbtlog), in its format:
+# https://izzyondroid.org/docs/reproducibleBuilds/PreparingRecipes/
+#
+# .github/workflows/release.yml runs IzzyOnDroid's own builder with this recipe
+# for every v* tag (@TAG@ is replaced with the tag) and checks that it builds the
+# very APK the workflow built; verify-release.yml runs it again on the published
+# release, with the signed APK. It is also what to send IzzyOnDroid for the app.
+#
+# Everything is built from source: the app with Gradle (every download checked
+# against scripts/gradle-verification-metadata.xml, strictly) and libwfas3 with
+# the pinned NDK and CMake (every source file checked against its
+# MANIFEST.sha256 before anything is compiled).
+repository: https://github.com/marcomorosi06/WiFiAudioStreaming-Android.git
+updates: releases
+versions:
+  - tag: '@TAG@'
+    apks:
+      - apk_pattern: wifi-audio-streaming-android-v.*\.apk
+        apk_url: https://github.com/marcomorosi06/WiFiAudioStreaming-Android/releases/download/$$TAG$$/wifi-audio-streaming-android-$$TAG$$.apk
+        build:
+          - cp scripts/gradle-verification-metadata.xml gradle/verification-metadata.xml
+          - ./gradlew clean assembleRelease --dependency-verification=strict --no-build-cache --no-configuration-cache --no-daemon
+          - mv app/build/outputs/apk/release/app-release-unsigned.apk /outputs/unsigned.apk
+        build_home_dir: /build
+        build_repo_dir: /build/repo
+        build_user: build
+        provisioning:
+          android_home: /opt/sdk
+          build_tools: '35.0.0'
+          cmake: '3.22.1'
+          cmdline_tools:
+            version: '12.0'
+            url: https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+            sha256: 2d2d50857e4eb553af5a6dc3ad507a17adf43d115264b1afc116f95c92e5e258
+          extra_packages: []
+          image: debian:bookworm-slim
+          jdk: openjdk-17-jdk-headless
+          ndk: '27.2.12479018'
+          platform: android-36
+          platform_tools:
+          tools:
+          verify_gradle_wrapper: true

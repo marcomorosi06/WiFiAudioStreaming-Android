@@ -23,3 +23,20 @@
 # these classes and their native methods keep their names if R8 is enabled.
 -keep class com.cuscus.wifiaudiostreaming.wfas3.Wfas3Native { native <methods>; }
 -keep class com.cuscus.wifiaudiostreaming.wfas3.Wfas3Opus { native <methods>; }
+
+# NetAddr.literalHost reads Ktor's internal InetSocketAddress.address by
+# reflection (JVM name getAddress$ktor_network).
+-keepclassmembers class io.ktor.network.sockets.** {
+    *** getAddress$ktor_network();
+}
+
+# Glance creates the widgets' ActionCallback classes by name.
+-keep class * extends androidx.glance.appwidget.action.ActionCallback { <init>(); }
+
+# Classes some libraries refer to but Android does not have, on code paths the
+# app does not use: SLF4J 1.7 looks for a binding (none is shipped, so it logs
+# nothing), BouncyCastle's LDAP helpers use JNDI.
+-dontwarn org.slf4j.impl.StaticLoggerBinder
+-dontwarn org.slf4j.impl.StaticMDCBinder
+-dontwarn org.slf4j.impl.StaticMarkerBinder
+-dontwarn javax.naming.**

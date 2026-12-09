@@ -227,6 +227,10 @@
     <string name="licenses_open_source_desc">Software di terze parti e relative licenze</string>
     <string name="licenses_dialog_title">Licenze open source</string>
     <string name="licenses_close">Chiudi</string>
+    <string name="licenses_list_hint">Tocca un testo per leggerlo. README.txt dice quale testo copre ogni componente, con le versioni.</string>
+    <string name="licenses_readme_desc">Quale testo copre ogni componente, con le versioni</string>
+    <string name="licenses_back">Indietro</string>
+    <string name="licenses_missing">Questo testo di licenza manca da questa build.</string>
     <string name="onboarding_protocols_title">Protocolli Multipli</string>
     <string name="onboarding_protocols_subtitle">Cinque modi per inviare lo stesso audio. Scegli quello adatto a ciò che hai già.</string>
 

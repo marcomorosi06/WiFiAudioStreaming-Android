@@ -121,8 +121,18 @@ object NotificationCenter {
             ) == PackageManager.PERMISSION_GRANTED
 
     fun post(context: Context, id: Int, notification: Notification) {
-        if (!canPost(context)) return
-        NotificationManagerCompat.from(context).notify(id, notification)
+        // The check is written out here, next to notify(), and not only in
+        // canPost(): lint looks for it in this method. The permission can
+        // still be revoked between the check and the call, hence the catch.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED
+        ) return
+        try {
+            NotificationManagerCompat.from(context).notify(id, notification)
+        } catch (_: SecurityException) {
+            // Notifications turned off meanwhile: nothing to show.
+        }
     }
 
     fun cancel(context: Context, id: Int) {

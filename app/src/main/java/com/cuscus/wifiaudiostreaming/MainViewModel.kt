@@ -17,11 +17,9 @@
 
 package com.cuscus.wifiaudiostreaming
 
-import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Application
 import android.content.Intent
-import androidx.annotation.RequiresPermission
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.cuscus.wifiaudiostreaming.data.AppScript
@@ -781,7 +779,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // Aggiorna startClient (passando l'interfaccia)
-    @RequiresPermission(Manifest.permission.RECORD_AUDIO)
+    // No @RequiresPermission: RECORD_AUDIO is needed only for the optional
+    // microphone, and NetworkManager checks it where it opens it.
     fun startClient(serverInfo: ServerInfo, presharedKey: String? = null) {
         val intent = Intent(getApplication(), ClientService::class.java)
         getApplication<Application>().startService(intent)

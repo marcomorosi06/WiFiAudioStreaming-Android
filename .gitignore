@@ -12,3 +12,6 @@ local.properties
 *apk
 app/release/
 *.patch
+# Gradle dependency verification: kept in scripts/ (see BUILDING.md); the
+# release build copies it here.
+/gradle/verification-metadata.xml

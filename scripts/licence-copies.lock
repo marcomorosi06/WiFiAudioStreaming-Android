@@ -1,0 +1,62 @@
+# Licence texts copied into the app (app/src/main/assets/licenses) from the
+# projects whose code it carries, byte for byte (only line endings may differ:
+# the SHA-256 is of the text with its line endings made LF). The build checks
+# every copy against the SHA-256 here (task verifyLicenceCopies);
+# scripts/check-licence-copies.py --online also checks that the upstream file,
+# at the pinned commit, is the one pinned, and says when it has changed
+# upstream since. The release workflow runs both and refuses a tag otherwise.
+#
+# repository is a git repository (commit: the commit), maven:GROUP:ARTIFACT
+# (commit: the version; file: the path in the jar on Maven Central) or
+# tarball:URL (commit: the SHA-256 of the archive; file: the path in it, "*/"
+# for its top folder). An upstream file written FILE#Lstart-Lend is an excerpt.
+#
+# A line whose commit and SHA-256 are "-" is not pinned yet: its copy is made
+# with scripts/check-licence-copies.py --fetch NAME --commit COMMIT, which
+# prints the line to put here. A release is refused while any line is not
+# pinned.
+#
+# Commits are those of the tags of the versions the APK carries. The texts of
+# part B of the former res/raw/third_party_licenses.txt are here, at the same
+# commits. libyuv is pinned at its official repository; the commit is also on
+# its GitHub mirror (github.com/lemenkov/libyuv), where these copies were read.
+# zxing-cpp/libzueci-BSD-3-Clause.txt is SPDX's text of BSD-3-Clause: zxing-cpp
+# carries only libzueci's SPDX identifier.
+#
+# The licences of the app itself and of the WFAS v3 module are not here:
+# verifyLicenceCopies checks that licenses/wifi-audio-streaming/LICENSE.txt is
+# LICENSE.md, and licenses/wfas3/ the module's LICENSE and NOTICE.
+#
+# name repository commit upstream-file sha256 copy
+apache-2.0 https://github.com/JetBrains/kotlin.git 284e9b4041bd815b5b1b489070bbb1f1db6de35c license/LICENSE.txt cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30 app/src/main/assets/licenses/apache-2.0/LICENSE-2.0.txt
+bouncycastle https://github.com/bcgit/bc-java.git eacda831fbe15b272933e40841d8b0827b556fae LICENSE.html afaf5bd0b0d869dc86b71711e1b775b204948634c9710a35a9a70d1613a2ab14 app/src/main/assets/licenses/bouncycastle/LICENSE.html
+bsd-3-clause https://github.com/spdx/license-list-data.git d685a936bed3dbdd9b668c51f5e0f467ed5d1bd5 text/BSD-3-Clause.txt 5a93d5831e1297ab10fe643e1a631e83be392896da14ee2951285a79012df69d app/src/main/assets/licenses/zxing-cpp/libzueci-BSD-3-Clause.txt
+fiat-crypto https://github.com/mit-plv/fiat-crypto.git 3d2880ef2803faa9385589a81a835d5828eb3d38 AUTHORS ad74c036a6afaedc418fed65f171c877c2f74a4c70938a03930aa11c98a20508 app/src/main/assets/licenses/fiat-crypto/AUTHORS
+fiat-crypto https://github.com/mit-plv/fiat-crypto.git 3d2880ef2803faa9385589a81a835d5828eb3d38 COPYRIGHT 6c935d087a2992d0f092665400a2fa99c98db58d96fbe29368f8f48182bed9aa app/src/main/assets/licenses/fiat-crypto/COPYRIGHT
+fiat-crypto https://github.com/mit-plv/fiat-crypto.git 3d2880ef2803faa9385589a81a835d5828eb3d38 LICENSE-APACHE 9eacbcb81be660840c714a560a9d65ba07913db98dd4baf969f78dd499fdd60f app/src/main/assets/licenses/fiat-crypto/LICENSE-APACHE
+fiat-crypto https://github.com/mit-plv/fiat-crypto.git 3d2880ef2803faa9385589a81a835d5828eb3d38 LICENSE-BSD-1 0c1240e29b4a2c528bcc3ccc38a98b1dba5e3e6b465da910208935f082e2ced6 app/src/main/assets/licenses/fiat-crypto/LICENSE-BSD-1
+fiat-crypto https://github.com/mit-plv/fiat-crypto.git 3d2880ef2803faa9385589a81a835d5828eb3d38 LICENSE-MIT 0034712d5e97a4f5b900a160a5c19d582b740d8e0638b4e44fd07e7b492dcd13 app/src/main/assets/licenses/fiat-crypto/LICENSE-MIT
+gson https://github.com/google/gson.git 6a368d89da37917be7714c3072b8378f4120110a LICENSE cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30 app/src/main/assets/licenses/gson/LICENSE
+hacl-star https://github.com/cryspen/hacl-packages.git 05c3d8fb321ed65e3db3a6a8b853019e86fb40a2 LICENSE-APACHE c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4 app/src/main/assets/licenses/hacl-star/LICENSE-APACHE
+hacl-star https://github.com/cryspen/hacl-packages.git 05c3d8fb321ed65e3db3a6a8b853019e86fb40a2 LICENSE 677b936639501a8ac8988780239f426f81a394254f6528f03938f26f89e06b74 app/src/main/assets/licenses/hacl-star/LICENSE-MIT
+jetbrains-annotations https://github.com/JetBrains/java-annotations.git 5d06c0c48e0a4fe44b2bc0d5d3e8b113c7a57de2 LICENSE.txt 8c1e966c7855fb54027bcaf6ebe7a43abe4785791e8cf9148c363761d493d097 app/src/main/assets/licenses/jetbrains-annotations/LICENSE.txt
+kotlin https://github.com/JetBrains/kotlin.git 284e9b4041bd815b5b1b489070bbb1f1db6de35c license/NOTICE.txt 0b09a83d3ef7795c7dec65e815866597c066c53898f2852a76599b8f5552941a app/src/main/assets/licenses/kotlin/NOTICE.txt
+kotlin https://github.com/JetBrains/kotlin.git 284e9b4041bd815b5b1b489070bbb1f1db6de35c license/third_party/boost_LICENSE.txt 8d8291caf1cee26d23acf3eb67c9f9a2d58f1c681b16a4fbe8cbfb9e3c0b5a9b app/src/main/assets/licenses/kotlin/boost_LICENSE.txt
+kotlin https://github.com/JetBrains/kotlin.git 284e9b4041bd815b5b1b489070bbb1f1db6de35c license/third_party/guava_license.txt cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30 app/src/main/assets/licenses/kotlin/guava_license.txt
+kotlin https://github.com/JetBrains/kotlin.git 284e9b4041bd815b5b1b489070bbb1f1db6de35c license/third_party/gwt_license.txt cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30 app/src/main/assets/licenses/kotlin/gwt_license.txt
+kotlinx-coroutines https://github.com/Kotlin/kotlinx.coroutines.git cd696d3f8f4afdbc735915c2bded974616331b55 LICENSE.txt b1febe6399dffb10d19d35e7663ab16300c93cb0476a94115df1cc0097a8ffd8 app/src/main/assets/licenses/kotlinx-coroutines/LICENSE.txt
+kotlinx-coroutines https://github.com/Kotlin/kotlinx.coroutines.git cd696d3f8f4afdbc735915c2bded974616331b55 license/NOTICE.txt 421d45acbd92670b4131621a28fcbb41ba0b747d3a336cb13fca38c0685426c4 app/src/main/assets/licenses/kotlinx-coroutines/NOTICE.txt
+kotlinx-serialization https://github.com/Kotlin/kotlinx.serialization.git d4d066d72a9f92f06c640be5a36a22f75d0d7659 LICENSE.txt c5accbbd8546e94c34aed24afe689a617627d18eed5a6c48277e48db57c23851 app/src/main/assets/licenses/kotlinx-serialization/LICENSE.txt
+ktor https://github.com/ktorio/ktor.git b5d92138da4e52379c5749c4b006060745268f75 LICENSE b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1 app/src/main/assets/licenses/ktor/LICENSE
+libyuv https://chromium.googlesource.com/libyuv/libyuv 71532fdadc99176c54241cc23b54e47d9371104c LICENSE 2b2cc1180c7e6988328ad2033b04b80117419db9c4c584918bbb3cfec7e9364f app/src/main/assets/licenses/libyuv/LICENSE
+libyuv https://chromium.googlesource.com/libyuv/libyuv 71532fdadc99176c54241cc23b54e47d9371104c PATENTS 4da84211f947c6f9f7dd8fbce513e1522e01833407ae732b8c9a2bbb75fed495 app/src/main/assets/licenses/libyuv/PATENTS
+llvm-libcxx https://github.com/llvm/llvm-project.git b2417f51dbbd7435eb3aaf203de24de6754da50e libcxx/LICENSE.TXT 539dd7aed86e8a4f12cbdd0e6c50c189c7d74847e4fecc64ce2c6ee3a01da38b app/src/main/assets/licenses/llvm-libcxx/LICENSE.TXT
+opus https://github.com/xiph/opus.git ddbe48383984d56acd9e1ab6a090c54ca6b735a6 AUTHORS f9fd849e652219ce98e008303370b352d37663d0ffb27b8dc514ad93c9c7438b app/src/main/assets/licenses/opus/AUTHORS
+opus https://github.com/xiph/opus.git ddbe48383984d56acd9e1ab6a090c54ca6b735a6 COPYING 01e1167d54a096d123cf6dfbbeb19587278845c6481d2d66d545669846079551 app/src/main/assets/licenses/opus/COPYING
+slf4j https://github.com/qos-ch/slf4j.git e9ee55cca93c2bf26f14482a9bdf961c750d2a56 LICENSE.txt 6fbe2eaf44b193b8a40eed9208f52848572224ad8d7672dd09418aa174847e73 app/src/main/assets/licenses/slf4j/LICENSE.txt
+tink https://github.com/tink-crypto/tink-java.git 4408a238b73da603e908addc944f9c191549d91c LICENSE cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30 app/src/main/assets/licenses/tink/LICENSE
+zxing https://github.com/zxing/zxing.git f0f1a94439db0300ff0c4618f4e0a41aa630aeac LICENSE 3f62881f0566227a24b12e5a754cc79f39aaa94883038e95c94812e1f50af42f app/src/main/assets/licenses/zxing/LICENSE
+zxing https://github.com/zxing/zxing.git f0f1a94439db0300ff0c4618f4e0a41aa630aeac NOTICE 4db4b60aace29ec6c5c4f13ca9cac1930d3c0c54bcc67dceead0c10771120e66 app/src/main/assets/licenses/zxing/NOTICE
+zxing-cpp https://github.com/zxing-cpp/zxing-cpp.git d6068bcebeb8fd9f0d35a99b00d202be86a14dbe LICENSE c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08 app/src/main/assets/licenses/zxing-cpp/LICENSE
+zxing-cpp-libzueci https://github.com/zxing-cpp/zxing-cpp.git d6068bcebeb8fd9f0d35a99b00d202be86a14dbe core/src/libzueci/zueci.c#L1-L6 860ea9c95275847e6c0ca192ced06508285b62aa054fbb7a9eccdea72c6530a7 app/src/main/assets/licenses/zxing-cpp/libzueci-copyright.txt
+zxing-cpp-libzueci https://github.com/zxing-cpp/zxing-cpp.git d6068bcebeb8fd9f0d35a99b00d202be86a14dbe core/src/libzueci/zueci.c#L39-L52 2cc043cfa6b404ce835373c56f4f74dc6fdbb2ff800a05334108676481386ae8 app/src/main/assets/licenses/zxing-cpp/libzueci-utf8-decoder-MIT.txt

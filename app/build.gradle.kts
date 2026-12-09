@@ -1,4 +1,5 @@
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import java.security.MessageDigest
 
 plugins {
     alias(libs.plugins.android.application)
@@ -53,7 +54,13 @@ android {
                     arguments += "-DCMAKE_BUILD_TYPE=Release"
                 }
             }
-            isMinifyEnabled = false
+            // R8 (deterministic, so the APK stays reproducible) and resource
+            // shrinking: without them the APK carried the whole of BouncyCastle,
+            // material-icons-extended and Compose (about 64 MB of dex in 1.2.x).
+            // Keep rules: proguard-rules.pro. A stack trace from a release is
+            // read with the mapping.txt of a rebuild of its tag (BUILDING.md).
+            isMinifyEnabled = true
+            isShrinkResources = true
             isCrunchPngs = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -74,6 +81,11 @@ android {
     packaging {
         resources {
             excludes += "META-INF/versions/**"
+            // Data files of BouncyCastle parts the app does not use (Picnic, the
+            // X.509 path reviewer); the app uses only ChaCha20-Poly1305, HKDF
+            // and SHA-256, which need none. R8 removes their classes anyway.
+            excludes += "org/bouncycastle/pqc/**"
+            excludes += "org/bouncycastle/x509/**"
         }
         jniLibs {
             keepDebugSymbols += "**/*.so"
@@ -131,83 +143,218 @@ dependencies {
     implementation(libs.zxingcpp.android)
 }
 
-// --- Third-party notices: nothing ships without them --------------------------
-// Every library of the release APK and every native library in it must be
-// accounted for in app/src/main/res/raw/third_party_licenses.txt:
-//   - the modules of releaseRuntimeClasspath must be exactly the ones recorded
-//     in scripts/release-dependencies.lock, so that a new or updated
-//     dependency cannot reach the APK before its notice is reviewed;
-//   - every .so the release APK merges must be named in the notices.
-// './gradlew :app:writeReleaseDependencies' records the modules: run it after
-// changing a dependency and updating the notices, read the diff and commit it.
-// The release workflow runs ':app:checkThirdPartyNotices' before building.
+// --- Licences: nothing ships without them -----------------------------------
+// Every licence text copied from another project is pinned in
+// scripts/licence-copies.lock (commit and SHA-256 of the text, line endings
+// made LF); verifyLicenceCopies checks the copies on every build, and that
+// every file of app/src/main/assets/licenses is listed in files.txt and named
+// in README.txt. scripts/check-licence-copies.py does the same and, with
+// --online, reads each text upstream again (the release workflow runs it).
 
-val releaseDependenciesLock = rootProject.file("scripts/release-dependencies.lock")
-val thirdPartyNotices = file("src/main/res/raw/third_party_licenses.txt")
+abstract class VerifyLicenceCopies : DefaultTask() {
+    @get:InputFile
+    abstract val lock: RegularFileProperty
 
-/** group:name:version of every module of the release APK, sorted. */
-fun releaseModules(): List<String> =
-    configurations.getByName("releaseRuntimeClasspath").incoming.resolutionResult.allComponents
-        .mapNotNull { it.id as? ModuleComponentIdentifier }
-        .map { "${it.group}:${it.module}:${it.version}" }
-        .distinct()
-        .sorted()
+    @get:InputDirectory
+    abstract val folder: DirectoryProperty
 
-fun readReleaseDependenciesLock(): List<String> =
-    if (!releaseDependenciesLock.isFile) emptyList()
-    else releaseDependenciesLock.readLines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
+    @get:Internal
+    abstract val root: DirectoryProperty
 
-val writeReleaseDependencies by tasks.registering {
-    group = "verification"
-    description = "Records the modules of the release APK in scripts/release-dependencies.lock"
-    outputs.upToDateWhen { false }
-    doLast {
-        val header = if (releaseDependenciesLock.isFile)
-            releaseDependenciesLock.readLines().takeWhile { it.startsWith("#") || it.isBlank() }.joinToString("\n").trimEnd()
-        else "# Modules of the release APK (see app/build.gradle.kts)."
-        val modules = releaseModules()
-        releaseDependenciesLock.writeText(header + "\n\n" + modules.joinToString("\n") + "\n")
-        logger.lifecycle("[notices] recorded ${modules.size} modules in ${releaseDependenciesLock.path}: read the diff and commit it")
-    }
-}
-
-val checkThirdPartyNotices by tasks.registering {
-    group = "verification"
-    description = "Checks that every library and native library of the release APK has its notice"
-    dependsOn("mergeReleaseNativeLibs")
-    outputs.upToDateWhen { false }
-    doLast {
+    @TaskAction
+    fun verify() {
+        val base = folder.get().asFile
+        val top = root.get().asFile
+        fun lfSha(b: ByteArray): String {
+            val t = String(b, Charsets.ISO_8859_1).replace("\r\n", "\n").replace("\r", "\n")
+            return MessageDigest.getInstance("SHA-256").digest(t.toByteArray(Charsets.ISO_8859_1))
+                .joinToString("") { x: Byte -> "%02x".format(x) }
+        }
         val problems = mutableListOf<String>()
-
-        val recorded = readReleaseDependenciesLock()
-        val resolved = releaseModules()
-        if (recorded.isEmpty()) {
-            problems += "scripts/release-dependencies.lock records no module yet: review the notices, " +
-                "then run './gradlew :app:writeReleaseDependencies' and commit the lock"
-        } else {
-            (resolved - recorded.toSet()).forEach { problems += "new in the release APK, not reviewed: $it" }
-            (recorded - resolved.toSet()).forEach { problems += "recorded, no longer in the release APK: $it" }
+        val locked = mutableSetOf<String>()
+        val pending = mutableListOf<String>()
+        lock.get().asFile.readLines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }.forEach { line ->
+            val f = line.split(Regex("\\s+"))
+            if (f.size != 6) {
+                problems += "licence-copies.lock: a line needs 6 fields: $line"
+                return@forEach
+            }
+            val rel = f[5].substringAfter("assets/licenses/")
+            locked += rel
+            if (f[2] == "-" || f[4] == "-") {
+                pending += f[0]
+                return@forEach
+            }
+            val copy = File(base, rel)
+            if (!copy.isFile) problems += "${f[0]}: licenses/$rel is missing"
+            else if (lfSha(copy.readBytes()) != f[4]) problems += "${f[0]}: licenses/$rel is not the upstream ${f[3]} the lock pins"
         }
-
-        val notices = thirdPartyNotices.readText()
-        val nativeLibs = layout.buildDirectory.dir("intermediates/merged_native_libs/release").get().asFile
-            .walkTopDown().filter { it.isFile && it.name.endsWith(".so") }.map { it.name }.toSortedSet()
-        if (nativeLibs.isEmpty()) problems += "no native library found in the merged release libraries"
-        nativeLibs.filterNot { notices.contains(it) }.forEach {
-            problems += "$it is in the release APK, but third_party_licenses.txt does not name it"
+        // The app's own licence and the WFAS v3 module's texts: copies of
+        // files of this repository (the module itself is only read).
+        val own = mapOf(
+            "wifi-audio-streaming/LICENSE.txt" to "LICENSE.md",
+            "wfas3/LICENSE" to "app/src/main/cpp/wfas3/core/LICENSE",
+            "wfas3/NOTICE" to "app/src/main/cpp/wfas3/core/NOTICE"
+        )
+        for ((rel, original) in own) {
+            val a = File(base, rel)
+            val b = File(top, original)
+            if (!a.isFile || !b.isFile || lfSha(a.readBytes()) != lfSha(b.readBytes())) problems += "licenses/$rel is not $original"
         }
-
-        if (problems.isNotEmpty()) {
-            throw GradleException(
-                "The third-party notices do not cover the release APK:\n  " + problems.joinToString("\n  ") +
-                    "\nUpdate app/src/main/res/raw/third_party_licenses.txt (and THIRD_PARTY_LICENSES.md), " +
-                    "then run './gradlew :app:writeReleaseDependencies'."
-            )
+        val written = setOf("README.txt", "files.txt", "wifi-audio-streaming/NOTICE.txt")
+        val onDisk = base.walkTopDown().filter { it.isFile }.map { it.relativeTo(base).invariantSeparatorsPath }.toSet()
+        val listed = File(base, "files.txt").readLines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }.toSet()
+        val readme = File(base, "README.txt").readText()
+        // A file is named in README.txt by its path or by the path of a folder that holds it.
+        fun named(rel: String): Boolean {
+            if (readme.contains(rel)) return true
+            val parts = rel.split('/').dropLast(1)
+            return (1..parts.size).any { readme.contains(parts.take(it).joinToString("/") + "/") }
         }
-        logger.lifecycle("[notices] ${resolved.size} modules as recorded, ${nativeLibs.size} native libraries named: ${nativeLibs.joinToString(", ")}")
+        (onDisk - listed).forEach { problems += "licenses/$it is not in licenses/files.txt" }
+        (listed - onDisk).forEach { problems += "licenses/files.txt lists $it, which is not there" }
+        onDisk.filter { it !in setOf("README.txt", "files.txt") && !named(it) }.forEach { problems += "licenses/$it is not named in licenses/README.txt" }
+        onDisk.filter { it !in locked && it !in own && it !in written }.forEach { problems += "licenses/$it is neither pinned nor one of the app's own files" }
+        if (pending.isNotEmpty()) {
+            logger.warn("Licence texts not pinned yet (a release is refused until they are): $pending. " +
+                "Run scripts/check-licence-copies.py --fetch NAME --commit COMMIT.")
+        }
+        if (problems.isNotEmpty()) throw GradleException("Licence texts:\n  " + problems.joinToString("\n  "))
     }
 }
 
-tasks.named("check") {
-    dependsOn(checkThirdPartyNotices)
+val verifyLicenceCopies by tasks.registering(VerifyLicenceCopies::class) {
+    group = "verification"
+    description = "Check the licence texts of the app against scripts/licence-copies.lock, README.txt and files.txt"
+    lock.set(rootProject.file("scripts/licence-copies.lock"))
+    folder.set(file("src/main/assets/licenses"))
+    root.set(rootProject.layout.projectDirectory)
 }
+
+// The licence inventory, licence-inventory.lock (root of the repository): every
+// library of the release APK (releaseRuntimeClasspath, with its exact version)
+// and every native library of it, for each ABI (lib/<abi>/<name>.so, as
+// mergeReleaseNativeLibs puts them in the APK), each with the licence texts in
+// app/src/main/assets/licenses that cover it. The release APK is not packaged
+// when it would carry something the inventory does not name, names with
+// UNKNOWN or with a text that is not there, or when the inventory names
+// something the APK no longer carries.
+// -PwriteLicenceInventory=true rewrites it from the APK: it keeps the texts of
+// what is already there, guesses those of what is new (UNKNOWN where no rule
+// fits) and drops what is gone. Read it, fix every UNKNOWN, commit it.
+abstract class LicenceInventory : DefaultTask() {
+    @get:Internal
+    abstract val inventory: RegularFileProperty
+
+    @get:Internal
+    abstract val licences: DirectoryProperty
+
+    @get:Internal
+    abstract val nativeLibs: DirectoryProperty
+
+    @get:Input
+    abstract val write: Property<Boolean>
+
+    @get:Internal
+    abstract val modules: ListProperty<String>
+
+    @TaskAction
+    fun run() {
+        val apache = "apache-2.0/LICENSE-2.0.txt"
+        val llvm = "llvm-libcxx/LICENSE.TXT"
+        val guesses = listOf(
+            Regex("^org\\.jetbrains\\.kotlinx:kotlinx-coroutines") to "kotlinx-coroutines/LICENSE.txt,kotlinx-coroutines/NOTICE.txt",
+            Regex("^org\\.jetbrains\\.kotlinx:kotlinx-serialization") to "kotlinx-serialization/LICENSE.txt",
+            Regex("^org\\.jetbrains\\.kotlin:") to "$apache,kotlin/NOTICE.txt,kotlin/boost_LICENSE.txt,kotlin/guava_license.txt,kotlin/gwt_license.txt",
+            Regex("^org\\.jetbrains:annotations:") to "jetbrains-annotations/LICENSE.txt",
+            Regex("^io\\.ktor:") to "ktor/LICENSE",
+            Regex("^com\\.google\\.zxing:") to "zxing/LICENSE,zxing/NOTICE",
+            Regex("^io\\.github\\.zxing-cpp:") to "zxing-cpp/LICENSE",
+            Regex("^com\\.google\\.crypto\\.tink:") to "tink/LICENSE",
+            Regex("^com\\.google\\.code\\.gson:") to "gson/LICENSE",
+            Regex("^org\\.bouncycastle:") to "bouncycastle/LICENSE.html",
+            Regex("^org\\.slf4j:") to "slf4j/LICENSE.txt",
+            Regex("^(androidx|com\\.google\\.guava|com\\.google\\.auto\\.value|org\\.jspecify)[.:]") to apache,
+            Regex("^lib/[^/]+/libwfas3\\.so$") to "wifi-audio-streaming/LICENSE.txt,wfas3/LICENSE,wfas3/NOTICE," +
+                "hacl-star/LICENSE-MIT,hacl-star/LICENSE-APACHE,fiat-crypto/LICENSE-MIT,fiat-crypto/AUTHORS,opus/COPYING,opus/AUTHORS",
+            Regex("^lib/[^/]+/libzxingcpp_android\\.so$") to "zxing-cpp/LICENSE,zxing-cpp/libzueci-BSD-3-Clause.txt," +
+                "zxing-cpp/libzueci-copyright.txt,zxing-cpp/libzueci-utf8-decoder-MIT.txt,$llvm",
+            Regex("^lib/[^/]+/libimage_processing_util_jni\\.so$") to "$apache,libyuv/LICENSE,libyuv/PATENTS,$llvm",
+            Regex("^lib/[^/]+/(libsurface_util_jni|libandroidx\\.graphics\\.path)\\.so$") to "$apache,$llvm",
+        )
+        val lockFile = inventory.get().asFile
+        val known = linkedMapOf<String, String>()
+        if (lockFile.isFile) {
+            lockFile.readLines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }.forEach {
+                val parts = it.split(Regex("\\s+"), limit = 2)
+                known[parts[0]] = parts.getOrElse(1) { "UNKNOWN" }
+            }
+        }
+        val libDir = nativeLibs.get().asFile
+        val natives = libDir.walkTopDown().filter { it.isFile && it.name.endsWith(".so") }
+            .map { "lib/" + it.parentFile.name + "/" + it.name }.distinct().sorted().toList()
+        if (natives.isEmpty()) throw GradleException("No native library found in $libDir: run mergeReleaseNativeLibs first")
+        val current = modules.get() + natives
+        if (write.get()) {
+            val kept = current.associateWith { id -> known[id] ?: guesses.firstOrNull { it.first.containsMatchIn(id) }?.second ?: "UNKNOWN" }
+            lockFile.writeText(
+                "# The licence inventory of the release APK (app/build.gradle.kts, checkLicenceInventory):\n" +
+                    "# each library of releaseRuntimeClasspath and each native library of the APK\n" +
+                    "# (lib/<abi>/<name>.so), with the texts in app/src/main/assets/licenses that\n" +
+                    "# cover it. Made with -PwriteLicenceInventory=true, read and corrected by hand:\n" +
+                    "# no line may say UNKNOWN.\n" +
+                    kept.entries.sortedBy { it.key }.joinToString("") { "${it.key} ${it.value}\n" }
+            )
+            val unknown = kept.filterValues { it == "UNKNOWN" }.keys
+            logger.lifecycle("Wrote ${lockFile.name} (${modules.get().size} libraries, ${natives.size} native libraries): " +
+                "read it" + (if (unknown.isEmpty()) "" else ", fix the UNKNOWN of $unknown") + ", then commit it.")
+            return
+        }
+        if (!lockFile.isFile) {
+            throw GradleException("licence-inventory.lock is missing: make it with -PwriteLicenceInventory=true, read it and commit it")
+        }
+        val problems = mutableListOf<String>()
+        val base = licences.get().asFile
+        for (id in current) {
+            val lic = known[id]
+            when {
+                lic == null -> problems += "$id is not in licence-inventory.lock"
+                lic == "UNKNOWN" -> problems += "$id has no licence in licence-inventory.lock"
+                else -> lic.split(',').map { it.trim() }.filter { !File(base, it).isFile }
+                    .forEach { problems += "$id: licenses/$it is missing" }
+            }
+        }
+        (known.keys - current.toSet()).forEach { problems += "$it is in licence-inventory.lock, but no longer in the release APK" }
+        if (problems.isNotEmpty()) {
+            throw GradleException("Licence inventory:\n  " + problems.joinToString("\n  ") +
+                "\nRun ./gradlew :app:checkLicenceInventory -PwriteLicenceInventory=true, read the result, " +
+                "add the texts of what is new (app/src/main/assets/licenses, scripts/licence-copies.lock, " +
+                "files.txt, README.txt, Licenses.kt) and commit.")
+        }
+        logger.lifecycle("Licence inventory: ${modules.get().size} libraries and ${natives.size} native libraries, each covered.")
+    }
+}
+
+val checkLicenceInventory by tasks.registering(LicenceInventory::class) {
+    group = "verification"
+    description = "Check every library and native library of the release APK against licence-inventory.lock " +
+        "(-PwriteLicenceInventory=true to rewrite it)"
+    dependsOn(verifyLicenceCopies, "mergeReleaseNativeLibs")
+    inventory.set(rootProject.file("licence-inventory.lock"))
+    licences.set(file("src/main/assets/licenses"))
+    nativeLibs.set(layout.buildDirectory.dir("intermediates/merged_native_libs/release"))
+    write.set((findProperty("writeLicenceInventory") as String?)?.toBoolean() == true)
+    outputs.upToDateWhen { false }
+    modules.set(provider {
+        configurations.getByName("releaseRuntimeClasspath").incoming.resolutionResult.allComponents
+            .filter { it.id is ModuleComponentIdentifier }
+            .mapNotNull { it.moduleVersion }
+            .map { "${it.group}:${it.name}:${it.version}" }
+            .distinct().sorted()
+    })
+}
+
+tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(verifyLicenceCopies) }
+// The release APK is packaged only after its inventory is checked.
+tasks.matching { it.name == "packageRelease" }.configureEach { dependsOn(checkLicenceInventory) }
+tasks.named("check") { dependsOn(checkLicenceInventory) }

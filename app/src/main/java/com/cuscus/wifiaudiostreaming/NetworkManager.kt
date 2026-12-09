@@ -20,6 +20,7 @@ package com.cuscus.wifiaudiostreaming
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioManager
@@ -39,6 +40,7 @@ import android.provider.Settings
 import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.annotation.RequiresPermission
+import androidx.core.content.ContextCompat
 import androidx.glance.appwidget.state.updateAppWidgetState
 import io.ktor.network.selector.SelectorManager
 import io.ktor.network.sockets.*
@@ -2285,7 +2287,8 @@ object NetworkManager {
         }
     }
 
-    @RequiresPermission(Manifest.permission.RECORD_AUDIO)
+    // No @RequiresPermission: the microphone is optional, and its permission
+    // is checked where it is opened (startMicOnce).
     fun startClient(
         context: Context,
         serverInfo: ServerInfo,
@@ -2341,6 +2344,14 @@ object NetworkManager {
                 // travel in cleartext next to an encrypted stream: fail closed.
                 Log.i(TAG, "[CLIENT] multicast cifrato: microfono di ritorno non inviato")
                 connectionStatus.value = context.getString(R.string.status_mic_not_encrypted)
+                return
+            }
+            // The microphone is the only part of the client that needs
+            // RECORD_AUDIO: checked here, where it is opened.
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                connectionStatus.value = context.getString(R.string.status_mic_permission_denied)
                 return
             }
             micStreamingJob = scope.launchMicSenderJob(context, serverInfo, sampleRate, channelConfig, bufferSize, micPort)

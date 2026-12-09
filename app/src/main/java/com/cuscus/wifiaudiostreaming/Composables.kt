@@ -643,22 +643,9 @@ fun SettingsScreenContent(
     val settingsHaptics = rememberAppHaptics()
 
     var showLicensesDialog by remember { mutableStateOf(false) }
-    val licensesText = remember {
-        runCatching {
-            context.resources.openRawResource(R.raw.third_party_licenses)
-                .bufferedReader().use { it.readText() }
-        }.getOrDefault("See THIRD_PARTY_LICENSES.md in the project repository.")
-    }
     if (showLicensesDialog) {
-        ExpressiveLongTextDialog(
-            icon = Icons.Outlined.Gavel,
-            accent = MaterialTheme.colorScheme.tertiary,
-            title = stringResource(R.string.licenses_dialog_title),
-            subtitle = stringResource(R.string.licenses_open_source),
-            body = licensesText,
-            dismissLabel = stringResource(R.string.licenses_close),
-            onDismiss = { showLicensesDialog = false }
-        )
+        // The texts of assets/licenses, one by one (Licenses.kt).
+        OpenSourceLicensesDialog(onDismiss = { showLicensesDialog = false })
     }
 
     // Fred lives on the large title now: seven taps, as before.

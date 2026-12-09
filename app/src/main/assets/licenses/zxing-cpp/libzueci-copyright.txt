@@ -1,0 +1,6 @@
+/*  zueci.c - UTF-8 to/from Extended Channel Interpretations */
+/*
+    libzueci - an open source UTF-8 ECI library adapted from libzint
+    Copyright (C) 2022 gitlost
+ */
+/* SPDX-License-Identifier: BSD-3-Clause */
