@@ -37,7 +37,6 @@ import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.provider.Settings
-import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.annotation.RequiresPermission
 import androidx.core.content.ContextCompat
@@ -264,6 +263,11 @@ object NetworkManager {
         snapcastLifecycleMutex.withLock {
             stopSnapcastSessionLocked()
             if (!config.enabled) return@withLock
+            // Snapcast works on a network only: with USB mode (cable only) it stays off.
+            if (UsbLink.cableOnly()) {
+                AppLog.i(TAG, "[Snapcast] not started: USB mode keeps the audio on the cable")
+                return@withLock
+            }
             DlnaMulticastLock.install(context)
             val manager = com.cuscus.wifiaudiostreaming.snapcast.SnapcastSessionManager(
                 context = context.applicationContext,
@@ -305,6 +309,11 @@ object NetworkManager {
         dlnaLifecycleMutex.withLock {
             stopDlnaSessionLocked()
             if (!config.enabled) return@withLock
+            // DLNA works on a network only: with USB mode (cable only) it stays off.
+            if (UsbLink.cableOnly()) {
+                AppLog.i(TAG, "[DLNA] not started: USB mode keeps the audio on the cable")
+                return@withLock
+            }
             DlnaMulticastLock.install(context)
             val manager = DlnaSessionManager(
                 scope = scope,
@@ -624,7 +633,7 @@ object NetworkManager {
             val job = broadcastingJob
             broadcastingJob = null
             if (job != null) runCatching { job.cancelAndJoin() }
-            Log.d(TAG, "[BROADCAST] rete cambiata: beacon riavviato sull'interfaccia nuova")
+            AppLog.d(TAG, "[BROADCAST] network changed: beacon restarted on the new interface")
             startBroadcastingPresence(
                 p.context, p.isMulticast, p.streamingPort,
                 p.networkInterfaceName, p.rtpEnabled, p.audioFormat
@@ -642,7 +651,7 @@ object NetworkManager {
                 val ip = getLocalIpAddress(app)
                 val changed = ip != localIpAddress.value
                 localIpAddress.value = ip
-                Log.d(TAG, "[NET] $reason ip=$ip changed=$changed")
+                AppLog.d(TAG, "[NET] $reason ip=$ip changed=$changed")
                 if (changed) {
                     networkRevision.value++
                     restartBroadcastOnNetworkChange()
@@ -683,7 +692,7 @@ object NetworkManager {
         noiseReducer.setStrength(strengthPercent.coerceIn(0, 100) / 100f)
         if (enabled && !nrEnabled) noiseReducer.reset()
         nrEnabled = enabled
-        Log.d(TAG, "[NR] enabled=$enabled strength=$strengthPercent%")
+        AppLog.d(TAG, "[NR] enabled=$enabled strength=$strengthPercent%")
     }
 
     private suspend fun prepareNoiseReducer(context: Context, sampleRate: Int, channels: Int) {
@@ -695,7 +704,7 @@ object NetworkManager {
         noiseReducer.setStrength((s?.noiseReductionStrength ?: 50).coerceIn(0, 100) / 100f)
         noiseReducer.reset()
         nrEnabled = on
-        Log.d(TAG, "[NR] prepare: on=$on sr=$sampleRate ch=$channels")
+        AppLog.d(TAG, "[NR] prepare: on=$on sr=$sampleRate ch=$channels")
     }
 
     /**
@@ -868,7 +877,15 @@ object NetworkManager {
         // old fallback was the limited broadcast address, which handed the audio
         // to every host on the segment.
         if (!isMulticast && clientIp.isNullOrBlank()) {
-            Log.w(TAG, "[RTP] unicast senza indirizzo del client: flusso RTP non avviato")
+            AppLog.w(TAG, "[RTP] unicast without a client address: RTP stream not started")
+            return@launch
+        }
+        // USB mode is the cable only: RTP goes to a client on the cable, or to
+        // the group through the cable, and not at all while the cable is not there.
+        val cableOnly = UsbLink.cableOnly()
+        val cable = if (cableOnly) UsbLink.activeInterface() else null
+        if (cableOnly && (cable == null || (!isMulticast && !UsbLink.isUsbPeer(clientIp)))) {
+            AppLog.w(TAG, "[RTP] not started: USB mode keeps the audio on the cable, and the cable or the client is not on it")
             return@launch
         }
         val queue = java.util.concurrent.ArrayBlockingQueue<ByteArray>(25)
@@ -889,7 +906,7 @@ object NetworkManager {
         val socket = if (isMulticast) {
             MulticastSocket().apply {
                 timeToLive = 4
-                MulticastNet.chooseSendInterface(wifiIface)?.let { networkInterface = it }
+                (cable ?: MulticastNet.chooseSendInterface(wifiIface))?.let { networkInterface = it }
             }
         } else DatagramSocket()
 
@@ -973,7 +990,7 @@ object NetworkManager {
                 }
             }
         } catch (e: Exception) {
-            if (e !is CancellationException) e.printStackTrace()
+            if (e !is CancellationException) AppLog.w(TAG, "failed", e)
         } finally {
             socket.close()
             rtpPcmQueue = null
@@ -992,7 +1009,7 @@ object NetworkManager {
                     }
                 }
             }
-        } catch (e: Exception) { e.printStackTrace() }
+        } catch (e: Exception) { AppLog.w(TAG, "failed", e) }
         return ipSet
     }
 
@@ -1069,7 +1086,7 @@ object NetworkManager {
                 val alive = current.filterValues { now - it.lastSeen <= DISCOVERY_TTL_MS }
                 if (alive.size != current.size) {
                     val gone = current.keys - alive.keys
-                    Log.d(TAG, "[DISCOVERY] Scaduti (nessun beacon da ${DISCOVERY_TTL_MS}ms): $gone")
+                    AppLog.d(TAG, "[DISCOVERY] expired (no beacon for ${DISCOVERY_TTL_MS}ms): $gone")
                     discoveredDevices.value = alive
                 }
             }
@@ -1102,7 +1119,7 @@ object NetworkManager {
                                 val message = String(packet.data, 0, packet.length).trim()
 
                                 if (remoteIp != null && remoteIp !in localIps && message.startsWith(NetworkSettings.DISCOVERY_MESSAGE)) {
-                                    Log.d(TAG, "[DISCOVERY] Received from $remoteIp: $message")
+                                    AppLog.d(TAG, "[DISCOVERY] Received from $remoteIp: $message")
                                     val parts = message.split(";")
                                     if (parts.size >= 4) {
                                         val hostname = parts[1]
@@ -1110,7 +1127,7 @@ object NetworkManager {
                                         // Only the mode field marks a shutdown beacon: a host
                                         // whose name contains "BYE" is not leaving.
                                         if (parts[2] == "BYE") {
-                                            Log.d(TAG, "[DISCOVERY] BYE from $hostname, removing from list")
+                                            AppLog.d(TAG, "[DISCOVERY] BYE from $hostname, removing from list")
                                             discoveredDevices.value = discoveredDevices.value - hostname
                                         } else {
                                             val isMulticast = parts[2].equals("MULTICAST", ignoreCase = true)
@@ -1132,7 +1149,7 @@ object NetworkManager {
                                                 viaUsb = UsbLink.isUsbPeerDetected(remoteIp),
                                                 lastSeen = System.currentTimeMillis()
                                             )
-                                            Log.d(TAG, "[DISCOVERY] Found server: hostname=$hostname ip=$remoteIp isMulticast=$isMulticast port=$port")
+                                            AppLog.d(TAG, "[DISCOVERY] Found server: hostname=$hostname ip=$remoteIp isMulticast=$isMulticast port=$port")
 
                                             val currentMap = discoveredDevices.value
                                             val known = currentMap[hostname]
@@ -1146,7 +1163,7 @@ object NetworkManager {
                                                     remoteIp, serverInfo.lastSeen
                                                 )
                                             ) {
-                                                Log.d(TAG, "[DISCOVERY] $hostname: tengo ${known?.ip}, ignoro $remoteIp")
+                                                AppLog.d(TAG, "[DISCOVERY] $hostname: keeping ${known?.ip}, ignoring $remoteIp")
                                                 continue
                                             }
 
@@ -1198,7 +1215,7 @@ object NetworkManager {
             networkInterfaceName, rtpEnabled, audioFormat
         )
         if (broadcastingJob?.isActive == true) return
-        Log.d(TAG, "[BROADCAST] startBroadcastingPresence: isMulticast=$isMulticast port=$streamingPort iface=$networkInterfaceName rtp=$rtpEnabled")
+        AppLog.d(TAG, "[BROADCAST] startBroadcastingPresence: isMulticast=$isMulticast port=$streamingPort iface=$networkInterfaceName rtp=$rtpEnabled")
         broadcastingJob = scope.launch {
             val deviceName = beaconSafeName(try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1) {
@@ -1243,14 +1260,14 @@ object NetworkManager {
                             NetworkSettings.DISCOVERY_PORT
                         )
                         val sent = MulticastNet.sendAll(socket, messageBytes, NetworkSettings.DISCOVERY_PORT, wifiIface) { WfasPolicy.enabledOn(it) }
-                        Log.d(TAG, "[BROADCAST] Sent: $message  interfaces=$sent")
+                        AppLog.d(TAG, "[BROADCAST] Sent: $message  interfaces=$sent")
                     } catch (e: Exception) {
-                        if (e !is CancellationException) println("Broadcasting error: ${e.message}")
+                        if (e !is CancellationException) AppLog.w(TAG, "Broadcasting error: ${e.message}")
                     }
                     delay(3000)
                 }
             } catch (e: Exception) {
-                if (e !is CancellationException) println("Broadcasting setup error: ${e.message}")
+                if (e !is CancellationException) AppLog.w(TAG, "Broadcasting setup error: ${e.message}")
             } finally {
                 socket?.close()
             }
@@ -1292,8 +1309,8 @@ object NetworkManager {
                         delay(120)
                     }
                 }
-                Log.d(TAG, "[BROADCAST] BYE annunciato per '$deviceName'")
-            }.onFailure { Log.w(TAG, "[BROADCAST] BYE non inviato: ${it.message}") }
+                AppLog.d(TAG, "[BROADCAST] BYE announced for '$deviceName'")
+            }.onFailure { AppLog.w(TAG, "[BROADCAST] BYE not sent: ${it.message}") }
         }
     }
 
@@ -1342,13 +1359,13 @@ object NetworkManager {
             if (AutomaticGainControl.isAvailable()) {
                 agc = runCatching { AutomaticGainControl.create(sessionId)?.apply { enabled = true } }.getOrNull()
             }
-            Log.d(TAG, "[MIC_SEND] session=$sessionId aec=${aec?.enabled} ns=${ns?.enabled} agc=${agc?.enabled}")
+            AppLog.d(TAG, "[MIC_SEND] session=$sessionId aec=${aec?.enabled} ns=${ns?.enabled} agc=${agc?.enabled}")
 
             socket = DatagramSocket().apply { sendBufferSize = 1 shl 20 }
             val destinationAddress = InetAddress.getByName(serverInfo.ip)
 
             micRecord.startRecording()
-            println("Invio microfono a ${serverInfo.ip}:$micPort")
+            AppLog.d(TAG, "Sending the microphone to ${serverInfo.ip}:$micPort")
 
             val chunkBytes = SettingsDataStore(context).settingsFlow.first().maxPayloadBytes.coerceIn(256, 1400 - MIC_HEADER_SIZE - WfasCrypto.AEAD_OVERHEAD)
             val buffer = ByteArray(micBufferSize)
@@ -1399,7 +1416,7 @@ object NetworkManager {
                 connectionStatus.value = context.getString(R.string.status_mic_send_error, e.message)
             }
         } finally {
-            println("Invio microfono terminato.")
+            AppLog.d(TAG, "Microphone sending stopped")
             runCatching { aec?.release() }
             runCatching { ns?.release() }
             runCatching { agc?.release() }
@@ -1440,7 +1457,7 @@ object NetworkManager {
         if (streamingJob?.isActive == true) return
         serverStreamsMic = streamMic
         startDonationTimer(context)
-        Log.d(TAG, "[SERVER] startServerAudio: isMulticast=$isMulticast port=$streamingPort sr=$sampleRate ch=$channelConfig buf=$bufferSize streamInternal=$streamInternal streamMic=$streamMic")
+        AppLog.d(TAG, "[SERVER] startServerAudio: isMulticast=$isMulticast port=$streamingPort sr=$sampleRate ch=$channelConfig buf=$bufferSize streamInternal=$streamInternal streamMic=$streamMic")
         val serverFormat = StreamAudioFormat(
             sampleRate = sampleRate,
             channels = if (channelConfig == "STEREO") 2 else 1,
@@ -1465,7 +1482,7 @@ object NetworkManager {
         val generation = openStreamGeneration()
         streamingJob = scope.launch {
             isServerStreaming = true
-            Log.d(TAG, "[SERVER] streamingJob started")
+            AppLog.d(TAG, "[SERVER] streamingJob started")
             var internalRecord: AudioRecord? = null
             var micRecord: AudioRecord? = null
             var sendSocket: BoundDatagramSocket? = null
@@ -1488,7 +1505,7 @@ object NetworkManager {
                 }
 
                 fun setupAudioRecorders(bufSize: Int) {
-                    Log.d(TAG, "[SERVER] setupAudioRecorders: bufSize=$bufSize streamInternal=$streamInternal streamMic=$streamMic projectionNull=${projection == null}")
+                    AppLog.d(TAG, "[SERVER] setupAudioRecorders: bufSize=$bufSize streamInternal=$streamInternal streamMic=$streamMic projectionNull=${projection == null}")
                     if (streamInternal && projection != null) {
                         val config = AudioPlaybackCaptureConfiguration.Builder(projection)
                             .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
@@ -1501,7 +1518,7 @@ object NetworkManager {
                             .setAudioPlaybackCaptureConfig(config)
                             .build()
                         activeInternalRecord?.startRecording()
-                        Log.d(TAG, "[SERVER] internalRecord state=${activeInternalRecord?.state} recordingState=${activeInternalRecord?.recordingState}")
+                        AppLog.d(TAG, "[SERVER] internalRecord state=${activeInternalRecord?.state} recordingState=${activeInternalRecord?.recordingState}")
                     }
                     if (streamMic) {
                         activeMicRecord = AudioRecord.Builder()
@@ -1510,10 +1527,10 @@ object NetworkManager {
                             .setBufferSizeInBytes(bufSize)
                             .build()
                         activeMicRecord?.startRecording()
-                        Log.d(TAG, "[SERVER] micRecord state=${activeMicRecord?.state} recordingState=${activeMicRecord?.recordingState}")
+                        AppLog.d(TAG, "[SERVER] micRecord state=${activeMicRecord?.state} recordingState=${activeMicRecord?.recordingState}")
                     }
                     if (!streamInternal && !streamMic) {
-                        Log.w(TAG, "[SERVER] ATTENZIONE: nessuna sorgente audio abilitata!")
+                        AppLog.w(TAG, "[SERVER] warning: no audio source enabled")
                     }
                 }
 
@@ -1533,14 +1550,14 @@ object NetworkManager {
                     var producerTotalBytes = 0L
                     var producerDropped = 0L
 
-                    Log.d(TAG, "[PRODUCER] avviato: streamInternal=$streamInternal projNull=${projection == null} internalRecordState=${activeInternalRecord?.state} micRecordState=${activeMicRecord?.state} safeBufferSize=$safeBufferSize bufMs=$bufMs")
+                    AppLog.d(TAG, "[PRODUCER] started: streamInternal=$streamInternal projNull=${projection == null} internalRecordState=${activeInternalRecord?.state} micRecordState=${activeMicRecord?.state} safeBufferSize=$safeBufferSize bufMs=$bufMs")
 
                     while (isActive) {
                         val iBytes = activeInternalRecord?.read(internalBuf!!, 0, internalBuf.size, AudioRecord.READ_NON_BLOCKING) ?: 0
                         val mBytes = activeMicRecord?.read(micBuf!!, 0, micBuf.size, AudioRecord.READ_NON_BLOCKING) ?: 0
 
-                        if (iBytes < 0) Log.e(TAG, "[PRODUCER] iBytes ERROR=$iBytes (AudioRecord error code)")
-                        if (mBytes < 0) Log.e(TAG, "[PRODUCER] mBytes ERROR=$mBytes (AudioRecord error code)")
+                        if (iBytes < 0) AppLog.e(TAG, "[PRODUCER] iBytes ERROR=$iBytes (AudioRecord error code)")
+                        if (mBytes < 0) AppLog.e(TAG, "[PRODUCER] mBytes ERROR=$mBytes (AudioRecord error code)")
 
                         val ei = iBytes.coerceAtLeast(0)
                         val em = mBytes.coerceAtLeast(0)
@@ -1613,10 +1630,10 @@ object NetworkManager {
                         producerLoopCount++
                         producerTotalBytes += aligned
                         if (producerLoopCount == 1L || producerLoopCount % 300L == 0L) {
-                            Log.d(TAG, "[PRODUCER] loop #$producerLoopCount iBytes=$ei mBytes=$em aligned=$aligned offered=$offered queueSize=${udpAudioQueue.size} totalBytes=$producerTotalBytes dropped=$producerDropped")
+                            AppLog.d(TAG, "[PRODUCER] loop #$producerLoopCount iBytes=$ei mBytes=$em aligned=$aligned offered=$offered queueSize=${udpAudioQueue.size} totalBytes=$producerTotalBytes dropped=$producerDropped")
                         }
                     }
-                    Log.d(TAG, "[PRODUCER] loop terminato dopo $producerLoopCount iterazioni, totalBytes=$producerTotalBytes dropped=$producerDropped")
+                    AppLog.d(TAG, "[PRODUCER] loop ended after $producerLoopCount iterations, totalBytes=$producerTotalBytes dropped=$producerDropped")
                 }
 
                 // ── UDP SENDER ────────────────────────────────────────────────────────
@@ -1628,7 +1645,10 @@ object NetworkManager {
                     sendDir: WfasCrypto.Dir? = null,
                     beacon: ByteArray? = null,
                     mcast: McastSession? = null,
-                    rebind: (suspend () -> SocketAddress?)? = null
+                    rebind: (suspend () -> SocketAddress?)? = null,
+                    // False while this stream may not leave where its socket points
+                    // (USB mode without the cable, WFAS off on that network).
+                    canSend: (() -> Boolean)? = null
                 ) {
                     val fSz = channels * 2
                     val safeMtuSize = 1400
@@ -1649,15 +1669,16 @@ object NetworkManager {
                     var target = targetAddress
                     var netRev = networkRevision.value
                     var failedSends = 0
+                    var lastGateRebind = 0L
 
-                    Log.d(TAG, "[UDP_SENDER] streamingLoop avviato verso $target maxBytesPerPacket=$maxBytesPerPacket")
+                    AppLog.d(TAG, "[UDP_SENDER] streaming loop started to $target maxBytesPerPacket=$maxBytesPerPacket")
 
                     suspend fun tryRebind(reason: String): Boolean {
                         val fn = rebind ?: return false
                         val nt = runCatching { fn() }.getOrNull() ?: return false
                         target = nt
                         failedSends = 0
-                        Log.i(TAG, "[UDP_SENDER] socket ricreato ($reason), nuovo target=$target")
+                        AppLog.i(TAG, "[UDP_SENDER] socket recreated ($reason), new target=$target")
                         return true
                     }
 
@@ -1668,6 +1689,17 @@ object NetworkManager {
                                 linkDown = false
                                 connectionStatus.value = context.getString(R.string.status_link_restored)
                             }
+                        }
+                        if (canSend != null && !canSend()) {
+                            // Nothing leaves: the audio of this moment is dropped.
+                            // When the cable comes back the socket moves onto it.
+                            udpAudioQueue.poll(200, java.util.concurrent.TimeUnit.MILLISECONDS)
+                            val now = System.currentTimeMillis()
+                            if (UsbLink.cableOnly() && UsbLink.activeInterface() != null && now - lastGateRebind >= 1000L) {
+                                lastGateRebind = now
+                                tryRebind("USB cable back")
+                            }
+                            continue
                         }
                         val beaconNow = mcast?.beacon ?: beacon
                         val beaconUrgent = mcast?.beaconUrgent == true
@@ -1706,7 +1738,7 @@ object NetworkManager {
                                 sendSocket?.send(Datagram(packet, target))
                                 sentPackets++
                                 if (sentPackets == 1L || sentPackets % 500L == 0L) {
-                                    Log.d(TAG, "[UDP_SENDER] pkt #$sentPackets seq=$seqNumber chunkSize=$chunkSize verso $target")
+                                    AppLog.d(TAG, "[UDP_SENDER] pkt #$sentPackets seq=$seqNumber chunkSize=$chunkSize to $target")
                                 }
                                 seqNumber = (seqNumber + 1) and 0xFFFF
                                 samplePosition += (chunkSize / 2 / channels).toLong()
@@ -1718,8 +1750,8 @@ object NetworkManager {
                             if (isTransientNetworkError(e)) {
                                 if (!linkDown) {
                                     linkDown = true
-                                    Log.w(TAG, "[UDP_SENDER] rete non raggiungibile ($target): " +
-                                            "${e.message}. Tengo aperto lo stream e aspetto che torni.")
+                                    AppLog.w(TAG, "[UDP_SENDER] network unreachable ($target): " +
+                                            "${e.message}. Keeping the stream open until it is back.")
                                     connectionStatus.value = context.getString(R.string.status_link_lost_waiting)
                                 }
                                 failedSends++
@@ -1727,18 +1759,18 @@ object NetworkManager {
                                 delay(500)
                                 continue
                             }
-                            Log.e(TAG, "[UDP_SENDER] eccezione inviando a $target: ${e.message}")
+                            AppLog.e(TAG, "[UDP_SENDER] error sending to $target: ${e.message}")
                             clientAlive?.set(false)
                             break
                         }
                         failedSends = 0
                         if (linkDown) {
                             linkDown = false
-                            Log.i(TAG, "[UDP_SENDER] rete tornata, stream ripreso verso $target")
+                            AppLog.i(TAG, "[UDP_SENDER] network back, stream resumed to $target")
                             connectionStatus.value = context.getString(R.string.status_link_restored)
                         }
                     }
-                    Log.d(TAG, "[UDP_SENDER] streamingLoop terminato: sentPackets=$sentPackets loopCount=$loopCount clientAlive=${clientAlive?.get()}")
+                    AppLog.d(TAG, "[UDP_SENDER] streaming loop ended: sentPackets=$sentPackets loopCount=$loopCount clientAlive=${clientAlive?.get()}")
                 }
 
                 httpJob?.cancel()
@@ -1753,13 +1785,15 @@ object NetworkManager {
 
                 val wfasOnNetwork = WfasPolicy.enabledOnNetwork()
                 if (!wfasOnNetwork) {
+                    val cableOnly = UsbLink.cableOnly()
+                    val cableUp = UsbLink.isReady()
                     val summary = ProtocolStatus.summary(
                         wfas = false,
-                        rtp = rtpEnabled,
-                        http = httpEnabled,
-                        dlna = dlnaConfig?.enabled == true,
+                        rtp = rtpEnabled && (!cableOnly || cableUp),
+                        http = httpEnabled && (!cableOnly || cableUp),
+                        dlna = dlnaConfig?.enabled == true && !cableOnly,
                         conjunction = context.getString(R.string.list_and),
-                        snapcast = snapcastConfig?.enabled == true
+                        snapcast = snapcastConfig?.enabled == true && !cableOnly
                     )
                     if (summary.isNotEmpty()) {
                         connectionStatus.value = context.getString(R.string.status_serving_protocols, summary)
@@ -1775,7 +1809,7 @@ object NetworkManager {
                             channels = channels,
                             networkInterfaceName = networkInterfaceName
                         )
-                    }.onFailure { Log.e(TAG, "[DLNA] avvio sessione fallito: ${it.message}", it) }
+                    }.onFailure { AppLog.e(TAG, "[DLNA] session start failed: ${it.message}", it) }
                 }
 
                 scope.launch {
@@ -1788,7 +1822,7 @@ object NetworkManager {
                             channels = channels,
                             networkInterfaceName = networkInterfaceName
                         )
-                    }.onFailure { Log.e(TAG, "[Snapcast] avvio sessione fallito: ${it.message}", it) }
+                    }.onFailure { AppLog.e(TAG, "[Snapcast] session start failed: ${it.message}", it) }
                 }
 
                 val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -1799,7 +1833,7 @@ object NetworkManager {
                 fun applyProcessNetwork() {
                     if (usbActive) {
                         runCatching { cm.bindProcessToNetwork(null) }
-                        Log.d(TAG, "[SERVER] link USB attivo, nessun bind di processo")
+                        AppLog.d(TAG, "[SERVER] USB link on, no process binding")
                     } else if (!vpnActive) {
                         wifiNet?.let { runCatching { cm.bindProcessToNetwork(it) } }
                     }
@@ -1847,10 +1881,14 @@ object NetworkManager {
                 }
 
                 if (isMulticast) {
+                    // The interface the group stream goes out on; with USB mode, the cable only.
+                    var mcastIface: java.net.NetworkInterface? = null
                     fun bindMulticastSocket(): InetSocketAddress {
-                        val iface = MulticastNet.chooseSendInterface(getWifiNetworkInterface(networkInterfaceName)) {
-                            WfasPolicy.enabledOn(it)
-                        }
+                        val iface = if (UsbLink.cableOnly()) UsbLink.activeInterface()
+                            else MulticastNet.chooseSendInterface(getWifiNetworkInterface(networkInterfaceName)) {
+                                WfasPolicy.enabledOn(it)
+                            }
+                        mcastIface = iface
                         val group = MulticastNet.audioGroup(iface)
                         val v6 = group is java.net.Inet6Address
                         val host = group.hostAddress?.substringBefore('%')
@@ -1863,14 +1901,14 @@ object NetworkManager {
                             ?: if (v6) "::" else "0.0.0.0"
                         applyProcessNetwork()
                         runCatching { sendSocket?.close() }
-                        Log.d(TAG, "[SERVER][MULTICAST] bindando socket su $local:0 (groupV6=$v6) iface=${iface?.name}")
+                        AppLog.d(TAG, "[SERVER][MULTICAST] binding the socket to $local:0 (groupV6=$v6) iface=${iface?.name}")
                         sendSocket = aSocket(selectorManager).udp().bind(InetSocketAddress(local, 0))
                         return InetSocketAddress(scoped, streamingPort)
                     }
 
                     val targetAddress = bindMulticastSocket()
-                    Log.d(TAG, "[SERVER][MULTICAST] modalità multicast, target=$targetAddress vpnActive=$vpnActive usbActive=$usbActive wifiNet=$wifiNet")
-                    Log.d(TAG, "[SERVER][MULTICAST] socket bound, setupAudioRecorders...")
+                    AppLog.d(TAG, "[SERVER][MULTICAST] multicast mode, target=$targetAddress vpnActive=$vpnActive usbActive=$usbActive wifiNet=$wifiNet")
+                    AppLog.d(TAG, "[SERVER][MULTICAST] socket bound, setupAudioRecorders...")
                     delay(500)
                     setupAudioRecorders(safeBufferSize)
 
@@ -1930,7 +1968,11 @@ object NetworkManager {
                         streamingLoop(
                             targetAddress,
                             mcast = session,
-                            rebind = { runCatching { bindMulticastSocket() }.getOrNull() }
+                            rebind = { runCatching { bindMulticastSocket() }.getOrNull() },
+                            canSend = {
+                                val i = mcastIface
+                                i != null && WfasPolicy.enabledOn(i) && (!UsbLink.cableOnly() || MulticastNet.isUsbInterface(i))
+                            }
                         )
                     } finally {
                         mcastRekey = null
@@ -1941,12 +1983,12 @@ object NetworkManager {
                                     val byePacket = buildPacket { writeText("BYE") }
                                     sendSocket?.send(Datagram(byePacket, targetAddress))
                                 }
-                                println("--- Sent BYE to multicast group ---")
+                                AppLog.d(TAG, "Sent BYE to the multicast group")
                             } catch (_: Exception) {}
                         }
                     }
                 } else {
-                    Log.d(TAG, "[SERVER][UNICAST] modalità unicast, in ascolto su porta $streamingPort")
+                    AppLog.d(TAG, "[SERVER][UNICAST] unicast mode, listening on port $streamingPort")
                     if (wfasOnNetwork) {
                         connectionStatus.value = context.getString(R.string.status_waiting_for_client, streamingPort)
                     }
@@ -1956,7 +1998,7 @@ object NetworkManager {
                     val localAddress = InetSocketAddress(NetAddr.wildcardHost(), streamingPort)
                     applyProcessNetwork()
                     sendSocket = aSocket(SelectorManager(Dispatchers.IO)).udp().bind(localAddress) { reuseAddress = true }
-                    Log.d(TAG, "[SERVER][UNICAST] socket UDP bound su $localAddress, vpnActive=$vpnActive usbActive=$usbActive wifiNet=$wifiNet")
+                    AppLog.d(TAG, "[SERVER][UNICAST] UDP socket bound to $localAddress, vpnActive=$vpnActive usbActive=$usbActive wifiNet=$wifiNet")
 
                     // Il producer parte subito: HTTP/RTP ricevono audio anche prima che
                     // arrivi qualsiasi client UDP.
@@ -2010,16 +2052,16 @@ object NetworkManager {
                         val rxAt = System.currentTimeMillis()
                         val clientAddress = clientDatagram.address
                         val message = clientDatagram.packet.readText().trim()
-                        Log.d(TAG, "[SERVER][UNICAST] datagram ricevuto da $clientAddress: '${WfasAuth.redactForLog(message)}'")
+                        AppLog.d(TAG, "[SERVER][UNICAST] datagram from $clientAddress: '${WfasAuth.redactForLog(message)}'")
 
                         if (message == "MODE_PROBE") {
-                            Log.d(TAG, "[SERVER][UNICAST] rispondo UNICAST a MODE_PROBE da $clientAddress")
+                            AppLog.d(TAG, "[SERVER][UNICAST] answering UNICAST to MODE_PROBE from $clientAddress")
                             sendSocket.send(Datagram(buildPacket { writeText("UNICAST") }, clientAddress))
                             continue
                         }
 
                         if (!message.startsWith(NetworkSettings.CLIENT_HELLO_MESSAGE)) {
-                            Log.w(TAG, "[SERVER][UNICAST] messaggio ignorato (non HELLO): '${WfasAuth.redactForLog(message)}'")
+                            AppLog.w(TAG, "[SERVER][UNICAST] message ignored (not HELLO): '${WfasAuth.redactForLog(message)}'")
                             continue
                         }
 
@@ -2029,17 +2071,17 @@ object NetworkManager {
                         // socket address stands in rather than one shared bucket that every
                         // unresolved peer would land in.
                         val challengeKey = peerHost ?: clientAddress.toString()
-                        Log.d(TAG, "[SERVER][TIMING] messaggio da $peerHost, parse+policy a +${System.currentTimeMillis() - rxAt}ms")
+                        AppLog.d(TAG, "[SERVER][TIMING] message from $peerHost, parse+policy at +${System.currentTimeMillis() - rxAt}ms")
                         if (!WfasPolicy.enabledForPeer(peerHost)) {
-                            Log.w(TAG, "[SERVER][UNICAST] WFAS non attivo per peer=$peerHost " +
-                                    "(usbPeer=${UsbLink.isUsbPeer(peerHost)} mode=${WfasPolicy.mode}), handshake rifiutato")
+                            AppLog.w(TAG, "[SERVER][UNICAST] WFAS off for peer=$peerHost " +
+                                    "(usbPeer=${UsbLink.isUsbPeer(peerHost)} mode=${WfasPolicy.mode}), handshake refused")
                             sendSocket.send(Datagram(buildPacket { writeText(NetworkSettings.UNAUTHORIZED_MESSAGE) }, clientAddress))
                             continue
                         }
 
                         val clientVersion = parseProtocolVersion(message)
                         if (clientVersion != WFAS_PROTOCOL_VERSION) {
-                            Log.w(TAG, "[SERVER][UNICAST] client incompatibile v=$clientVersion (mio v=$WFAS_PROTOCOL_VERSION), rifiuto $clientAddress")
+                            AppLog.w(TAG, "[SERVER][UNICAST] incompatible client v=$clientVersion (mine v=$WFAS_PROTOCOL_VERSION), refusing $clientAddress")
                             sendSocket.send(Datagram(buildPacket { writeText(incompatibleMessage()) }, clientAddress))
                             signalProtocolMismatch(clientVersion, PeerRole.RECEIVER)
                             continue
@@ -2052,7 +2094,7 @@ object NetworkManager {
                                 if (cproof == null) {
                                     val challenge = issueChallenge(challengeKey, cnonce)
                                     if (challenge == null) {
-                                        Log.w(TAG, "[SERVER][UNICAST] challenge rate-limited for $clientAddress")
+                                        AppLog.w(TAG, "[SERVER][UNICAST] challenge rate-limited for $clientAddress")
                                         continue
                                     }
                                     sendSocket.send(Datagram(buildPacket { writeText("${NetworkSettings.AUTH_REQUIRED_PREFIX};snonce=${challenge.snonce};sproof=${challenge.sproof}") }, clientAddress))
@@ -2064,13 +2106,13 @@ object NetworkManager {
                                 // caller supplied would check it against its own input.
                                 val pending = challengeFor(challengeKey)
                                 if (pending == null) {
-                                    Log.w(TAG, "[SERVER][UNICAST] proof with no pending challenge from $clientAddress")
+                                    AppLog.w(TAG, "[SERVER][UNICAST] proof with no pending challenge from $clientAddress")
                                     sendSocket.send(Datagram(buildPacket { writeText(NetworkSettings.UNAUTHORIZED_MESSAGE) }, clientAddress))
                                     continue
                                 }
                                 val expected = WfasAuth.proof(authKey, 'C', pending.cnonce, pending.snonce)
                                 if (!WfasAuth.constantTimeEquals(cproof, expected)) {
-                                    Log.w(TAG, "[SERVER][UNICAST] auth failed for $clientAddress")
+                                    AppLog.w(TAG, "[SERVER][UNICAST] auth failed for $clientAddress")
                                     sendSocket.send(Datagram(buildPacket { writeText(NetworkSettings.UNAUTHORIZED_MESSAGE) }, clientAddress))
                                     continue
                                 }
@@ -2078,7 +2120,7 @@ object NetworkManager {
                                 challenges.remove(challengeKey)
                                 pendCnonce = pending.cnonce
                                 pendSnonce = pending.snonce
-                                Log.d(TAG, "[SERVER][UNICAST] auth OK for $clientAddress")
+                                AppLog.d(TAG, "[SERVER][UNICAST] auth OK for $clientAddress")
                             }
                             SecurityMode.ASK -> {
                                 sendSocket.send(Datagram(buildPacket { writeText(NetworkSettings.PENDING_MESSAGE) }, clientAddress))
@@ -2109,7 +2151,7 @@ object NetworkManager {
                         activePeerIp = peerHostOf(clientAddress)
                         unicastPeerConnected.value = true
                         sessionEncryptedLive.value = sendDir != null
-                        Log.d(TAG, "[SERVER][UNICAST] HELLO ricevuto da $clientAddress, invio HELLO_ACK")
+                        AppLog.d(TAG, "[SERVER][UNICAST] HELLO from $clientAddress, sending HELLO_ACK")
                         connectionStatus.value = context.getString(R.string.status_client_connected, clientAddress)
 
                         // Svuota la coda: il client riceve solo audio fresco
@@ -2118,13 +2160,13 @@ object NetworkManager {
                         val ackText = helloAckMessage() + if (encrypting) ";enc=1" else ""
                         val ackPacket = buildPacket { writeText(ackText) }
                         sendSocket.send(Datagram(ackPacket, clientAddress))
-                        Log.d(TAG, "[SERVER][TIMING] HELLO_ACK inviato a $clientAddress a +${System.currentTimeMillis() - rxAt}ms dalla ricezione")
+                        AppLog.d(TAG, "[SERVER][TIMING] HELLO_ACK sent to $clientAddress at +${System.currentTimeMillis() - rxAt}ms from receipt")
 
                         // In unicast il server serve un client solo: finche' e' occupato
                         // non deve annunciarsi, altrimenti un terzo dispositivo lo vede
                         // libero e prova a connettersi. Il beacon riparte da solo al
                         // prossimo giro del while, cioe' quando il client si stacca.
-                        Log.d(TAG, "[SERVER][UNICAST] occupato: sospendo l'annuncio in discovery")
+                        AppLog.d(TAG, "[SERVER][UNICAST] busy: discovery announcement paused")
                         stopBroadcastingPresence()
                         announceServerGone(context, networkInterfaceName)
 
@@ -2154,12 +2196,12 @@ object NetworkManager {
                                     sendSocket.send(Datagram(buildPacket { writeText("PING") }, clientAddress))
                                     pingCount++
                                     if (pingCount == 1L || pingCount % 10L == 0L) {
-                                        Log.d(TAG, "[SERVER][UNICAST] PING #$pingCount inviato a $clientAddress failures=$failures")
+                                        AppLog.d(TAG, "[SERVER][UNICAST] PING #$pingCount sent to $clientAddress failures=$failures")
                                     }
                                     failures = 0
                                 } catch (e: Exception) {
                                     failures++
-                                    Log.w(TAG, "[SERVER][UNICAST] PING fallito ($failures/3): ${e.message}")
+                                    AppLog.w(TAG, "[SERVER][UNICAST] PING failed ($failures/3): ${e.message}")
                                     if (failures >= 3) { clientAlive.set(false) }
                                 }
                             }
@@ -2170,13 +2212,13 @@ object NetworkManager {
                                 while (isActive && clientAlive.get()) {
                                     val datagram = sendSocket.receive()
                                     val msg = datagram.packet.readText().trim()
-                                    Log.d(TAG, "[SERVER][UNICAST] byeJob ricevuto: '${WfasAuth.redactForLog(msg)}' da ${datagram.address}")
+                                    AppLog.d(TAG, "[SERVER][UNICAST] byeJob received: '${WfasAuth.redactForLog(msg)}' da ${datagram.address}")
                                     // Solo il client collegato puo' pilotare questa sessione:
                                     // senza questo controllo un CLIENT_BYE di un terzo
                                     // dispositivo chiuderebbe la connessione altrui.
                                     if (datagram.address != clientAddress) {
                                         if (msg.startsWith(NetworkSettings.CLIENT_HELLO_MESSAGE) || msg == "MODE_PROBE") {
-                                            Log.w(TAG, "[SERVER][UNICAST] ${datagram.address} rifiutato: occupato con $clientAddress")
+                                            AppLog.w(TAG, "[SERVER][UNICAST] ${datagram.address} refused: busy with $clientAddress")
                                             runCatching {
                                                 sendSocket.send(Datagram(
                                                     buildPacket { writeText(NetworkSettings.BUSY_MESSAGE) },
@@ -2184,19 +2226,19 @@ object NetworkManager {
                                                 ))
                                             }
                                         } else {
-                                            Log.w(TAG, "[SERVER][UNICAST] datagram da ${datagram.address} ignorato: sessione occupata")
+                                            AppLog.w(TAG, "[SERVER][UNICAST] datagram from ${datagram.address} ignored: session busy")
                                         }
                                         continue
                                     }
                                     if (msg == "CLIENT_BYE") {
-                                        Log.d(TAG, "[SERVER][UNICAST] CLIENT_BYE ricevuto, disconnessione pulita")
-                                        println("--- Received CLIENT_BYE from $clientAddress ---")
+                                        AppLog.d(TAG, "[SERVER][UNICAST] CLIENT_BYE received, clean disconnection")
+                                        AppLog.d(TAG, "Received CLIENT_BYE from $clientAddress")
                                         clientAlive.set(false)
                                         break
                                     }
                                 }
                             } catch (e: Exception) {
-                                Log.w(TAG, "[SERVER][UNICAST] clientByeJob eccezione: ${e.message}")
+                                AppLog.w(TAG, "[SERVER][UNICAST] clientByeJob error: ${e.message}")
                             }
                         }
 
@@ -2214,7 +2256,7 @@ object NetworkManager {
                                         repeat(3) {
                                             sendSocket.send(Datagram(buildPacket { writeText("BYE") }, clientAddress))
                                         }
-                                        println("--- Sent BYE to $clientAddress ---")
+                                        AppLog.d(TAG, "Sent BYE to $clientAddress")
                                     } catch (_: Exception) {}
                                 }
                             } else if (isActive) {
@@ -2231,7 +2273,7 @@ object NetworkManager {
                                 pendSnonce = ""
                                 challenges.clear()
                                 activePeerIp = null
-                                Log.d(TAG, "[SERVER][UNICAST] persist: sessione finita, aspetto il prossimo client")
+                                AppLog.d(TAG, "[SERVER][UNICAST] persist: session over, waiting for the next client")
                             } else {
                                 isStreamingCurrent.value = false
                                 scope.launch(Dispatchers.Main) { onClientDisconnected?.invoke() }
@@ -2243,11 +2285,11 @@ object NetworkManager {
             } catch (e: Exception) {
                 if (e !is CancellationException) {
                     hasError = true
-                    Log.e(TAG, "[SERVER] ECCEZIONE FATALE: ${e.message}", e)
+                    AppLog.e(TAG, "[SERVER] fatal error: ${e.message}", e)
                     connectionStatus.value = context.getString(R.string.status_server_error, e.message)
                 }
             } finally {
-                Log.d(TAG, "[SERVER] finally: cleanup, hasError=$hasError isServerStreaming=$isServerStreaming")
+                AppLog.d(TAG, "[SERVER] finally: cleanup, hasError=$hasError isServerStreaming=$isServerStreaming")
                 // Reset ambient visualizer so the background fades cleanly
                 com.cuscus.wifiaudiostreaming.dsp.AmbientSpectrumAnalyzer.reset()
                 // Se nel frattempo e' partito un altro stream questo job e' superato:
@@ -2309,7 +2351,7 @@ object NetworkManager {
         // reinterpretarlo a caso produce solo rumore.
         val advertised = serverInfo.audioFormat
         if (advertised != null && !advertised.isPlayable) {
-            Log.w(TAG, "[CLIENT] Formato non riproducibile: ${advertised.describe()} - connessione rifiutata")
+            AppLog.w(TAG, "[CLIENT] format not playable: ${advertised.describe()}, connection refused")
             connectionStatus.value =
                 context.getString(R.string.status_unsupported_format, advertised.describe())
             isStreamingCurrent.value = false
@@ -2328,7 +2370,7 @@ object NetworkManager {
 
         // Il microfono e' un flusso nostro in salita: resta sulle impostazioni locali.
         if (sendMicrophone && !serverInfo.acceptsClientMic) {
-            Log.i(TAG, "[CLIENT] mic richiesto ma ${serverInfo.ip} annuncia mic senza rx, non lo invio")
+            AppLog.i(TAG, "[CLIENT] microphone asked but ${serverInfo.ip} announces mic without rx, not sending it")
             connectionStatus.value = context.getString(R.string.status_mic_not_accepted)
         }
         // The microphone starts only once the server has proved itself: after the
@@ -2342,7 +2384,7 @@ object NetworkManager {
             if (encryptedMulticast) {
                 // A multicast group has no per-client key, so the talk-back would
                 // travel in cleartext next to an encrypted stream: fail closed.
-                Log.i(TAG, "[CLIENT] multicast cifrato: microfono di ritorno non inviato")
+                AppLog.i(TAG, "[CLIENT] encrypted multicast: return microphone not sent")
                 connectionStatus.value = context.getString(R.string.status_mic_not_encrypted)
                 return
             }
@@ -2363,7 +2405,7 @@ object NetworkManager {
         @Suppress("NAME_SHADOWING")
         val channelConfig = advertised?.let { if (it.channels == 2) "STEREO" else "MONO" } ?: channelConfig
         if (advertised != null) {
-            Log.i(TAG, "[CLIENT] Riproduzione col formato annunciato dal server: ${advertised.describe()}")
+            AppLog.i(TAG, "[CLIENT] playing the format the server announced: ${advertised.describe()}")
         }
 
         streamingJob = scope.launch {
@@ -2383,7 +2425,7 @@ object NetworkManager {
                         // Ultima rete: il dispositivo puo' rifiutare una combinazione
                         // che sulla carta e' valida. Meglio non riprodurre nulla.
                         if (minBuffer == AudioTrack.ERROR || minBuffer == AudioTrack.ERROR_BAD_VALUE) {
-                            Log.e(TAG, "[CLIENT] AudioTrack non supporta ${sampleRate}Hz/$channelConfig")
+                            AppLog.e(TAG, "[CLIENT] AudioTrack does not support ${sampleRate}Hz/$channelConfig")
                             connectionStatus.value = context.getString(
                                 R.string.status_unsupported_format,
                                 "$sampleRate Hz, " + (if (channelConfig == "STEREO") "stereo" else "mono") + ", 16 bit"
@@ -2476,7 +2518,7 @@ object NetworkManager {
                             if (!anyReplyReceived &&
                                 System.currentTimeMillis() - handshakeStartedAt >= SILENT_PEER_TIMEOUT_MS
                             ) {
-                                Log.w(TAG, "[CLIENT] nessuna risposta dopo ${SILENT_PEER_TIMEOUT_MS}ms, rinuncio")
+                                AppLog.w(TAG, "[CLIENT] no answer after ${SILENT_PEER_TIMEOUT_MS}ms, giving up")
                                 connectionStatus.value = context.getString(R.string.status_server_silent_maybe_outdated)
                                 unresponsiveServer.value =
                                     serverInfo.hostname.ifBlank { serverInfo.ip }
@@ -2490,7 +2532,7 @@ object NetworkManager {
                                 helloAttempts++
                                 helloWaitMs = (helloWaitMs * 2).coerceAtMost(2000L)
                                 socket.send(Datagram(buildPacket { writeText(helloMsg) }, remoteAddress))
-                                Log.d(TAG, "[CLIENT] nessuna risposta, reinvio #$helloAttempts, prossima attesa ${helloWaitMs}ms")
+                                AppLog.d(TAG, "[CLIENT] no answer, resend #$helloAttempts, next wait ${helloWaitMs}ms")
                                 continue
                             }
                             anyReplyReceived = true
@@ -2501,7 +2543,7 @@ object NetworkManager {
                                     return@launch
                                 }
                                 ackMsg == NetworkSettings.BUSY_MESSAGE -> {
-                                    Log.w(TAG, "[CLIENT] server occupato con un altro dispositivo")
+                                    AppLog.w(TAG, "[CLIENT] server busy with another device")
                                     connectionStatus.value = context.getString(R.string.status_server_busy)
                                     isStreamingCurrent.value = false
                                     withContext(Dispatchers.Main) { onServerDisconnected?.invoke() }
@@ -2677,7 +2719,7 @@ object NetworkManager {
                                 silenceRunMs += packetMs
                                 if (silenceRunMs > 10_000 && !silenceRunLogged) {
                                     silenceRunLogged = true
-                                    Log.w(TAG, "[CLIENT] the server has been sending silence-flagged packets for over 10s: " +
+                                    AppLog.w(TAG, "[CLIENT] the server has been sending silence-flagged packets for over 10s: " +
                                             "the stream is alive but the capture side has nothing to send")
                                 }
                                 if (playout.shouldDrop(silenceLen)) {
@@ -2847,7 +2889,7 @@ object NetworkManager {
                         // Ultima rete: il dispositivo puo' rifiutare una combinazione
                         // che sulla carta e' valida. Meglio non riprodurre nulla.
                         if (minBuffer == AudioTrack.ERROR || minBuffer == AudioTrack.ERROR_BAD_VALUE) {
-                            Log.e(TAG, "[CLIENT] AudioTrack non supporta ${sampleRate}Hz/$channelConfig")
+                            AppLog.e(TAG, "[CLIENT] AudioTrack does not support ${sampleRate}Hz/$channelConfig")
                             connectionStatus.value = context.getString(
                                 R.string.status_unsupported_format,
                                 "$sampleRate Hz, " + (if (channelConfig == "STEREO") "stereo" else "mono") + ", 16 bit"
@@ -3371,6 +3413,14 @@ object NetworkManager {
         channels: Int,
         port: Int
     ) = launch(Dispatchers.IO) {
+        // USB mode is the cable only: the page is served on the cable address
+        // alone, to callers on the cable, and not at all while it is not there.
+        val cableOnly = UsbLink.cableOnly()
+        val cableAddress = if (cableOnly) UsbLink.cableAddress() else null
+        if (cableOnly && cableAddress == null) {
+            AppLog.w(TAG, "HTTP server not started: USB mode keeps the audio on the cable, and the cable is not there")
+            return@launch
+        }
         val queue = java.util.concurrent.ArrayBlockingQueue<ByteArray>(50)
         httpPcmQueue = queue
 
@@ -3380,10 +3430,10 @@ object NetworkManager {
             // TIME_WAIT must not keep the port from opening again.
             serverSocket = java.net.ServerSocket().apply {
                 reuseAddress = true
-                bind(java.net.InetSocketAddress(port))
+                bind(if (cableAddress != null) java.net.InetSocketAddress(cableAddress, port) else java.net.InetSocketAddress(port))
             }
             httpServerSocket = serverSocket
-            println("HTTP Server avviato sulla porta $port")
+            AppLog.d(TAG, "HTTP server started on port $port")
 
             // Anyone on the network can open this port, so what one caller can
             // hold is bounded: a handful of encoders (each /stream takes a
@@ -3393,6 +3443,12 @@ object NetworkManager {
             val liveStreams = java.util.concurrent.atomic.AtomicInteger(0)
             while (isActive) {
                 val client = serverSocket.accept()
+                // Bound to the cable address, a caller from another network could
+                // still reach it through this device's routing: only the cable is served.
+                if (cableOnly && !UsbLink.isUsbPeer(client.inetAddress?.hostAddress)) {
+                    runCatching { client.close() }
+                    continue
+                }
                 if (liveConnections.incrementAndGet() > HTTP_MAX_CONNECTIONS) {
                     liveConnections.decrementAndGet()
                     runCatching { client.close() }
@@ -3491,7 +3547,7 @@ object NetworkManager {
                                     }
                                 }
                             } catch (e: Exception) {
-                                println("Client HTTP disconnesso regolarmente (Pipe rotta).")
+                                AppLog.d(TAG, "HTTP client disconnected (broken pipe)")
                             } finally {
                                 codec.stop()
                                 codec.release()
@@ -3561,7 +3617,7 @@ object NetworkManager {
                 }
             }
         } catch (e: Exception) {
-            if (e !is CancellationException) println("HTTP Server error: ${e.message}")
+            if (e !is CancellationException) AppLog.w(TAG, "HTTP server error: ${e.message}")
         } finally {
             serverSocket?.close()
             if (httpPcmQueue == queue) {

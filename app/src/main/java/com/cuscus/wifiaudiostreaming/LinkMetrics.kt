@@ -1,6 +1,5 @@
 package com.cuscus.wifiaudiostreaming
 
-import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.abs
@@ -71,7 +70,7 @@ object LinkMetrics {
         if (!enabled) return
         enabled = false
         publish()
-        Log.i(TAG, "final ${_snapshot.value.format()}")
+        AppLog.i(TAG, "final ${_snapshot.value.format()}")
     }
 
     @Synchronized
@@ -124,7 +123,7 @@ object LinkMetrics {
         if (nowMs - lastReportMs >= REPORT_INTERVAL_MS) {
             lastReportMs = nowMs
             publish()
-            Log.i(TAG, _snapshot.value.format())
+            AppLog.i(TAG, _snapshot.value.format())
         }
     }
 

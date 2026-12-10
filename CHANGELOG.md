@@ -16,6 +16,30 @@ that applies here: this app has no command line.
 
 ### The app
 
+- RTP, HTTP, DLNA and Snapcast no longer force multicast with WFAS v3: the
+  server delivers to each device or to the group as chosen, and feeds them
+  from its own capture either way (RTP goes to its own group). Before, the
+  browser stream alone put every listener on multicast, which many routers
+  do not carry between the wired side and Wi-Fi. WFAS v2 still needs
+  multicast for them, and its switch says so. Decided in one place
+  (ServerDelivery), with a unit test.
+- USB mode means the cable only, for every protocol. WFAS v3 already kept
+  to the cable; now WFAS v2 ("Off with USB mode on") stays off the network
+  for as long as USB mode is on, not only while the cable is up, so a cable
+  that drops no longer hands the stream to Wi-Fi, and its group stream
+  waits for the cable instead of leaving through Wi-Fi. HTTP is served on
+  the cable address only, to callers on the cable; RTP goes to a client or
+  a group on the cable only; DLNA and Snapcast, which need a network, stay
+  off. Nothing is sent while the cable is not there. "Always on" keeps
+  WFAS v2 on both, as chosen. The group stream of WFAS v2 no longer leaves
+  through a network where WFAS is off.
+- A security notice after the welcome screen and the changelog, on a first
+  install and on an update: the WFAS v3 encryption is experimental, made by
+  a student, and must be treated as not secure; prefer the USB cable or a
+  network you trust; no warranty, as in the EUPL. The app starts only once
+  it is accepted (closing it otherwise), and WFAS v3 does not run before
+  that, from tiles, widgets or automations either. Settings > About shows
+  it again. Its acceptance is not backed up.
 - WFAS v3 (draft 8) is the default: devices are paired once (QR, code or
   PIN) and always encrypted (X25519 + ML-KEM-768, ChaCha20-Poly1305).
   Nothing is announced on the network; codes are hidden from screenshots.
@@ -31,6 +55,20 @@ that applies here: this app has no command line.
   animated splash screen uses the app's colours too (Android 13 and later,
   from the launch after the change; Android 12 cannot change the splash, so
   there it keeps the wallpaper colours).
+- Logs: nothing goes to logcat unless Settings > About > Developer > "Write
+  logs to logcat" is on (off by default, in every build). All log lines are
+  in English.
+- Appearance and feedback hero: the motion mark no longer bounces by
+  itself; it changes shape when calm motion is switched.
+- Pairing both ways (WFAS v3): every new pairing lets each side listen to
+  the other; before, a pairing made to listen let only this phone listen,
+  and the other side was refused. A server's menu has "Can listen to this
+  phone", which takes that back or gives it again at once, without pairing
+  again (also for pairings made before). The permission is kept only on
+  this phone: nothing changes on the network and the engine is untouched.
+- Black and white (Settings > Appearance and feedback): greys only, on
+  pure black (#000000) in the dark theme and white in the light one, for
+  the app, the widgets and, from Android 13, the splash; errors stay red.
 - Settings in pages (Audio, Connection, Server protocols, Appearance and
   feedback, Shortcuts and automation, Older devices (WFAS v2) while v3 is
   on, About), each with what it is set to on the list. Every page opens

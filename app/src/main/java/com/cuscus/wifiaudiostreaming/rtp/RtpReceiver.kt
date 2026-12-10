@@ -280,8 +280,8 @@ class RtpReceiver(
                     detected = found
                     if (found.changed) {
                         RtpLog.d(
-                            "[RTP-RX] la sorgente non e' quella configurata: " +
-                            "${found.sampleRate} Hz ${found.channels} ch invece di " +
+                            "[RTP-RX] the source is not the configured one: " +
+                            "${found.sampleRate} Hz ${found.channels} ch instead of " +
                             "${source.sampleRate} Hz ${source.channels} ch"
                         )
                     }
@@ -294,7 +294,7 @@ class RtpReceiver(
                         // qualcosa -- perche' non l'ha corretto.
                         RtpLog.d(
                             "[RTP-RX] ${found.sampleRate} Hz ${found.channels} ch " +
-                            "non si apre: torno ai valori impostati"
+                            "does not open: back to the configured values"
                         )
                         detected = null
                         frameBytes = source.channels * 2
@@ -344,7 +344,7 @@ class RtpReceiver(
                         // pacchetto sembrerebbe vecchio e resteremmo muti per
                         // sempre. Dopo una serie di scarti si riparte da capo.
                         if (++oldStreak < RESYNC_AFTER_OLD) continue
-                        RtpLog.d("[RTP-RX] sequenza ripartita da $seq: risincronizzo")
+                        RtpLog.d("[RTP-RX] sequence restarted at $seq: resyncing")
                         expectedSeq = -1
                         expectedTs  = -1L
                         carry = ByteArray(0)
@@ -356,7 +356,7 @@ class RtpReceiver(
                         // decine di migliaia di pacchetti mai esistiti, e fa
                         // sembrare rotta una rete che sta benissimo. RFC 3550
                         // mette il confine a 3000.
-                        RtpLog.d("[RTP-RX] salto di sequenza a $seq (+$delta): non e' una perdita")
+                        RtpLog.d("[RTP-RX] sequence jump to $seq (+$delta): not a loss")
                         expectedTs = -1L
                         carry = ByteArray(0)
                     } else if (delta > 0) {
@@ -419,7 +419,7 @@ class RtpReceiver(
             }
         } catch (e: Exception) {
             if (!stopping) {
-                RtpLog.d("[RTP-RX] errore: ${e.message}")
+                RtpLog.d("[RTP-RX] error: ${e.message}")
                 publish(RtpState.ERROR, "rtp_err_socket", e.message)
             }
         } finally {
@@ -451,7 +451,7 @@ class RtpReceiver(
                 soTimeout = 1000
                 runCatching { receiveBufferSize = 1 shl 20 }
                 bind(InetSocketAddress(source.port))
-                RtpLog.d("[RTP-RX] unicast in ascolto sulla porta ${source.port}")
+                RtpLog.d("[RTP-RX] unicast, listening on port ${source.port}")
             }
         }
     }
@@ -485,7 +485,7 @@ class RtpReceiver(
      * e restare muti come farebbe un ricevitore che non capisce quel che sente.
      */
     private fun refuseCodec() {
-        RtpLog.d("[RTP-RX] codec non supportato su Android: ${source.encoding}")
+        RtpLog.d("[RTP-RX] codec not supported on Android: ${source.encoding}")
         publish(RtpState.ERROR, "rtp_err_codec_unsupported", source.encoding)
     }
 

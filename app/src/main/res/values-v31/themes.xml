@@ -16,4 +16,10 @@
         <item name="windowSplashScreenBackground">@color/splash_app_background</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon_animated_app</item>
     </style>
+
+    <!-- The splash in black and white, for the launches after the app was put in black and white. -->
+    <style name="Theme.WiFiAudioStreaming.Splash.Mono" parent="Theme.WiFiAudioStreaming.Splash">
+        <item name="windowSplashScreenBackground">@color/splash_mono_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon_animated_mono</item>
+    </style>
 </resources>

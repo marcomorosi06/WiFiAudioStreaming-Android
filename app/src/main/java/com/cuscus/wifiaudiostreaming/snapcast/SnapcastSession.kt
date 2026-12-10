@@ -17,11 +17,12 @@
 
 package com.cuscus.wifiaudiostreaming.snapcast
 
+import com.cuscus.wifiaudiostreaming.AppLog
+
 import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Build
-import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -172,7 +173,7 @@ class SnapcastSessionManager(
             opusBitrate = config.opusBitrate,
             onFallback = { requested ->
                 fallbackNotice = requested
-                Log.w(TAG, "codec $requested unavailable for ${format.describe()}, using pcm")
+                AppLog.w(TAG, "codec $requested unavailable for ${format.describe()}, using pcm")
             }
         )
         encoder = activeEncoder
@@ -183,7 +184,7 @@ class SnapcastSessionManager(
             state = activeState,
             clock = clock,
             bufferMs = config.bufferMs.coerceIn(SnapcastDefaults.MIN_BUFFER_MS, SnapcastDefaults.MAX_BUFFER_MS),
-            log = { Log.d(TAG, it) }
+            log = { AppLog.d(TAG, it) }
         )
         streamServer = stream
         stream.start()
@@ -193,7 +194,7 @@ class SnapcastSessionManager(
             scope = scope,
             port = config.controlPort,
             state = activeState,
-            log = { Log.d(TAG, it) }
+            log = { AppLog.d(TAG, it) }
         )
         controlServer = control
         control.start()
@@ -209,7 +210,7 @@ class SnapcastSessionManager(
 
         pumpJob = scope.launch(Dispatchers.IO) { pumpLoop() }
         statusJob = scope.launch { statusLoop() }
-        Log.i(TAG, "server started on ${config.streamPort}/${config.controlPort} codec=${activeEncoder.codecName}")
+        AppLog.i(TAG, "server started on ${config.streamPort}/${config.controlPort} codec=${activeEncoder.codecName}")
     }
 
     fun stop() {
@@ -233,7 +234,7 @@ class SnapcastSessionManager(
         publishedHeader = ByteArray(0)
         streamClock.reset()
         SnapcastStatus.clear()
-        Log.i(TAG, "server stopped")
+        AppLog.i(TAG, "server stopped")
     }
 
     fun submitPcm(data: ByteArray) {
@@ -262,7 +263,7 @@ class SnapcastSessionManager(
                 consume(block)
             }
         } catch (e: Exception) {
-            if (e !is CancellationException) Log.e(TAG, "pump ended: ${e.message}")
+            if (e !is CancellationException) AppLog.e(TAG, "pump ended: ${e.message}")
         }
     }
 
@@ -371,7 +372,7 @@ class SnapcastSessionManager(
                     discoveryRegistered = true
                     discoveryError = ""
                 }
-                Log.i(TAG, "mDNS registered ${info.serviceName} $type")
+                AppLog.i(TAG, "mDNS registered ${info.serviceName} $type")
             }
 
             override fun onRegistrationFailed(info: NsdServiceInfo, errorCode: Int) {
@@ -379,7 +380,7 @@ class SnapcastSessionManager(
                     discoveryRegistered = false
                     discoveryError = "NSD error $errorCode"
                 }
-                Log.w(TAG, "mDNS registration failed for $type: $errorCode")
+                AppLog.w(TAG, "mDNS registration failed for $type: $errorCode")
             }
 
             override fun onServiceUnregistered(info: NsdServiceInfo) = Unit
@@ -391,7 +392,7 @@ class SnapcastSessionManager(
             registrationListeners.add(listener)
         }.onFailure {
             if (type == SnapcastDefaults.SERVICE_STREAM) discoveryError = it.message ?: "registration error"
-            Log.w(TAG, "mDNS registration error for $type: ${it.message}")
+            AppLog.w(TAG, "mDNS registration error for $type: ${it.message}")
         }
     }
 

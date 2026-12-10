@@ -153,10 +153,10 @@
     <string name="wfas_mode_off_on_usb_short">Non su USB</string>
     <string name="wfas_mode_off_short">Mai</string>
     <string name="wfas_mode_always_desc">WFAS è sempre offerto, sia via Wi-Fi sia via cavo USB.</string>
-    <string name="wfas_mode_off_on_usb_desc">WFAS è offerto via Wi-Fi, ma si ferma appena si alza il collegamento USB. Sul cavo continua a funzionare.</string>
+    <string name="wfas_mode_off_on_usb_desc">WFAS è offerto via Wi-Fi finché la modalità USB è spenta. Con la modalità USB attiva usa solo il cavo, e lo aspetta quando non c\'è.</string>
     <string name="wfas_mode_off_desc">WFAS non è mai offerto via Wi-Fi. Restano solo il cavo USB e gli altri protocolli.</string>
     <string name="wfas_mode_always">Sempre attivo</string>
-    <string name="wfas_mode_off_on_usb">Spento quando l\'USB è collegato</string>
+    <string name="wfas_mode_off_on_usb">Spento con la modalità USB attiva</string>
     <string name="wfas_mode_off">Spento</string>
     <string name="wfas_activate_action">Attiva il protocollo WFAS</string>
     <string name="script_action_usb">Collegamento USB</string>
@@ -174,7 +174,7 @@
     <string name="usb_device_transport">USB</string>
     <string name="settings_group_usb">Collegamento USB</string>
     <string name="settings_item_usb_mode_title">Modalità USB</string>
-    <string name="settings_item_usb_mode_desc">Trasmetti via cavo USB invece che via Wi-Fi. Richiede il tethering USB attivo su questo telefono.</string>
+    <string name="settings_item_usb_mode_desc">Trasmetti solo via cavo USB, mai via Wi-Fi o altre reti. Richiede il tethering USB attivo su questo telefono. Finché è attivo, HTTP e RTP servono solo il cavo, DLNA e Snapcast restano spenti, e senza il cavo non parte nulla.</string>
     <string name="settings_item_usb_latency_title">Buffer USB</string>
     <string name="settings_item_usb_latency_desc">Jitter buffer usato al posto di quello audio quando il collegamento USB è attivo. Più basso significa meno latenza ma più rischio di interruzioni. Alcuni dispositivi consegnano i pacchetti USB a raffiche e qui hanno bisogno di più buffer che via Wi-Fi, non di meno.</string>
     <string name="usb_status_ready_short">Collegato via USB</string>
@@ -918,7 +918,7 @@
     <string name="w3_state_connected">Connesso a %1$s (%2$s)</string>
     <string name="w3_state_not_found">%1$s non risponde. Continuo a cercarlo: controlla che sia acceso, sulla stessa rete e con il server avviato.</string>
     <string name="w3_state_busy">%1$s al momento non accetta nuove connessioni. Riprovo tra poco.</string>
-    <string name="w3_state_not_permitted">%1$s non consente a questo dispositivo di ricevere il suo audio. Abbinandolo di nuovo da %1$s si può cambiare.</string>
+    <string name="w3_state_not_permitted">%1$s non lascia che questo telefono lo ascolti. Su %1$s apri questo telefono tra i dispositivi abbinati e attiva l\'interruttore che gli permette di ascoltare.</string>
     <string name="w3_state_suspect">Le connessioni con %1$s sono sospese: il suo abbinamento va rinnovato.</string>
     <string name="w3_state_removed">%1$s ha rimosso l\'abbinamento con questo dispositivo.</string>
     <string name="w3_state_guest_ended">L\'accesso come ospite a %1$s è terminato.</string>
@@ -1121,6 +1121,10 @@
     <string name="art_automation">App di automazione</string>
     <string name="art_audio_port">porta audio</string>
     <string name="art_mic_port">porta mic</string>
+    <string name="settings_item_monochrome_title">Bianco e nero</string>
+    <string name="settings_item_monochrome_desc">Solo grigi, su nero puro (#000000) nel tema scuro e bianco in quello chiaro. Prevale sui colori dello sfondo; gli errori restano rossi.</string>
+    <string name="settings_item_logcat_title">Scrivi i log in logcat</string>
+    <string name="settings_item_logcat_desc">Per risolvere problemi: quello che fa l\'app va nel registro di sistema (logcat), in inglese, leggibile da un computer con adb. Mai chiavi, codici o PIN. Spento di default.</string>
     <string name="settings_page_audio">Audio</string>
     <string name="settings_page_audio_desc">Cosa invia il telefono, e come suona.</string>
     <string name="settings_page_connection">Connessione</string>
@@ -1200,4 +1204,28 @@
     <string name="v3_widget_preview_server_1">Soggiorno</string>
     <string name="v3_widget_preview_server_2">Scrivania</string>
 
+    <string name="w3u_may_listen">Può ascoltare questo telefono</string>
+    <string name="w3u_may_listen_on">Ora %1$s può ascoltare questo telefono.</string>
+    <string name="w3u_may_listen_off">%1$s non può più ascoltare questo telefono.</string>
+    <string name="w3u_may_listen_busy">Prima disconnettiti da %1$s, poi cambialo.</string>
+    <string name="w3u_may_listen_failed">Non ha funzionato: non è cambiato nulla.</string>
+    <string name="security_notice_overline">Prima di iniziare</string>
+    <string name="security_notice_title">La crittografia di WFAS v3 è sperimentale</string>
+    <string name="security_notice_lead">Leggi questo prima di usare l\'app: riguarda la sicurezza del tuo audio.</string>
+    <string name="security_notice_p1_title">Cifrato, ma sperimentale</string>
+    <string name="security_notice_p1">WFAS v3 cifra l\'abbinamento e l\'audio. Il protocollo e il suo codice sono nuovi e non sono stati verificati da nessun esperto indipendente.</string>
+    <string name="security_notice_p2_title">Fatto da uno studente</string>
+    <string name="security_notice_p2">Sono uno studente, non un crittografo. Ho fatto del mio meglio, ma non posso garantire che la crittografia regga.</string>
+    <string name="security_notice_p3_title">Consideralo NON SICURO</string>
+    <string name="security_notice_p3">Dai per scontato che qualcuno sulla stessa rete possa ascoltare il tuo audio o manometterlo. Lo stesso vale per la crittografia facoltativa di WFAS v2.</string>
+    <string name="security_notice_p4_title">Usa un cavo o una rete di cui ti fidi</string>
+    <string name="security_notice_p4">Preferisci sempre il cavo USB, oppure una rete di casa o d\'ufficio di cui ti fidi. Non usare l\'app su reti pubbliche o condivise, come quelle di bar, hotel, scuole o eventi.</string>
+    <string name="security_notice_p5_title">Nessuna garanzia</string>
+    <string name="security_notice_p5">L\'app è software libero sotto licenza EUPL 1.2 ed è fornita così com\'è, senza alcuna garanzia. Nei limiti consentiti dalla legge, non sono responsabile di danni o problemi derivanti dal suo uso.</string>
+    <string name="security_notice_accept">Ho capito, continua</string>
+    <string name="security_notice_decline">Chiudi l\'app</string>
+    <string name="security_notice_close">Chiudi</string>
+    <string name="security_notice_footer">Se continui, accetti tutto quanto sopra. Puoi rileggerlo in Impostazioni, Info.</string>
+    <string name="settings_item_security_notice_title">Avviso di sicurezza</string>
+    <string name="settings_item_security_notice_desc">Perché la crittografia di WFAS v3 è sperimentale e non va considerata affidabile, e la garanzia.</string>
 </resources>

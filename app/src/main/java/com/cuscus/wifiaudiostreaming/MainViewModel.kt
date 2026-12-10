@@ -751,6 +751,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { settingsDataStore.saveHapticsEnabled(enabled) }
     }
 
+    fun setMonochrome(enabled: Boolean) {
+        viewModelScope.launch { settingsDataStore.saveMonochrome(enabled) }
+    }
+
     fun setDynamicColor(enabled: Boolean) {
         viewModelScope.launch { settingsDataStore.saveDynamicColor(enabled) }
     }

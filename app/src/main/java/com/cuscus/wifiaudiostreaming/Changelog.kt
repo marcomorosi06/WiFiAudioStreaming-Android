@@ -150,8 +150,8 @@ object Changelog {
                     icon = Icons.Filled.Lock,
                     title = Bilingual("Only your devices can listen", "Ascoltano solo i tuoi dispositivi"),
                     body = Bilingual(
-                        "Only the devices you paired can connect, and the audio is always encrypted. Someone just visiting can be paired as a guest: they listen, and are forgotten when they disconnect.",
-                        "Possono connettersi solo i dispositivi che hai abbinato, e l'audio \u00e8 sempre cifrato. Chi \u00e8 solo di passaggio pu\u00f2 essere abbinato come ospite: ascolta, e viene dimenticato quando si disconnette."
+                        "Only the devices you paired can connect, and the audio is always encrypted. Someone just visiting can be paired as a guest: they listen, and are forgotten when they disconnect. The encryption is experimental and must not be trusted: prefer the USB cable or a network you trust (Settings, About, Security notice).",
+                        "Possono connettersi solo i dispositivi che hai abbinato, e l'audio \u00e8 sempre cifrato. Chi \u00e8 solo di passaggio pu\u00f2 essere abbinato come ospite: ascolta, e viene dimenticato quando si disconnette. La crittografia \u00e8 sperimentale e non va considerata affidabile: preferisci il cavo USB o una rete di cui ti fidi (Impostazioni, Info, Avviso di sicurezza)."
                     )
                 ),
                 ChangelogItem(
@@ -166,8 +166,8 @@ object Changelog {
                     icon = Icons.Filled.Palette,
                     title = Bilingual("A new look", "Un aspetto nuovo"),
                     body = Bilingual(
-                        "Settings in pages, with a search that takes you straight to any of them, a violet palette taken from the icon and calmer motion if you prefer it. On Android 12 and later you can still use your wallpaper colours; when they are off, from Android 13 the opening animation uses the app's colours too.",
-                        "Impostazioni in pagine, con una ricerca che ti porta dritto a ognuna, una tavolozza viola presa dall'icona e movimenti pi\u00f9 calmi, se li preferisci. Da Android 12 in poi puoi ancora usare i colori del tuo sfondo; quando sono spenti, da Android 13 anche l'animazione di apertura usa i colori dell'app."
+                        "Settings in pages, with a search that takes you straight to any of them, a violet palette taken from the icon, black and white on pure black if you prefer, and calmer motion. On Android 12 and later you can still use your wallpaper colours; when they are off, from Android 13 the opening animation uses the app's colours too.",
+                        "Impostazioni in pagine, con una ricerca che ti porta dritto a ognuna, una tavolozza viola presa dall'icona, bianco e nero su nero puro se preferisci, e movimenti pi\u00f9 calmi. Da Android 12 in poi puoi ancora usare i colori del tuo sfondo; quando sono spenti, da Android 13 anche l'animazione di apertura usa i colori dell'app."
                     )
                 ),
                 ChangelogItem(

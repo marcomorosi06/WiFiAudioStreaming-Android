@@ -27,8 +27,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 
 /**
- * The theme of the app: the wallpaper colours on Android 12 and later when
- * [dynamicColor] is on, otherwise the app's violet palette; the expressive
+ * The theme of the app: black and white when [monochrome] is on (it wins);
+ * otherwise the wallpaper colours on Android 12 and later when
+ * [dynamicColor] is on, else the app's violet palette; the expressive
  * motion scheme (or the standard one with [calm]), so Material's own
  * components move like the rest.
  */
@@ -37,12 +38,16 @@ import androidx.compose.ui.platform.LocalContext
 fun WiFiAudioStreamingTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = true,
+    /** Black and white (MonoDark, MonoLight). */
+    monochrome: Boolean = false,
     /** Calm motion: the standard scheme, whose springs do not bounce, for Material's own components too. */
     calm: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
     val colorScheme = when {
+        monochrome -> if (darkTheme) MonoDark else MonoLight
+
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
 

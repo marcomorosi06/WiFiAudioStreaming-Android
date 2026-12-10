@@ -99,7 +99,9 @@ import androidx.compose.material.icons.rounded.WifiFind
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Switch
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material.icons.rounded.AddToHomeScreen
 import android.widget.Toast
@@ -647,19 +649,15 @@ fun Wfas3ServerCard(
         // The latency is the setting people reach for most: in view, not in the fold.
         LatencyPanel(a.v3LatencyMs) { change(lat = it) }
         // Chosen before starting: a running session keeps the way it began.
+        // The other protocols take their audio from the v3 capture, so they never
+        // force the group: each device or all together stays the user's choice.
         if (!isStreaming) DeliveryPicker(
             shared = isMulticast,
-            lockedBy = ProtocolStatus.names(
-                wfas = false,
-                rtp = a.rtpEnabled,
-                http = a.httpEnabled,
-                dlna = a.dlnaEnabled,
-                snapcast = a.snapcastEnabled
-            ),
+            lockedBy = emptyList(),
             onChange = onMulticastChange
         )
         if (isStreaming) {
-            val all = isMulticast || a.rtpEnabled || a.httpEnabled || a.dlnaEnabled || a.snapcastEnabled
+            val all = isMulticast
             NotePanel(
                 stringResource(if (all) R.string.w3u_delivery_live_all else R.string.w3u_delivery_live_each),
                 if (all) Icons.Rounded.Groups else Icons.Rounded.Person
@@ -1446,6 +1444,30 @@ private fun ServerMenu(p: Wfas3PairInfo, onRemove: () -> Unit) {
                         open = false
                         V3Access.requestTile(context, saved) { done ->
                             if (!done) Toast.makeText(context, R.string.v3_menu_tile_full, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                )
+            }
+            if (!p.guest) {
+                // Whether it may listen to this phone: kept only here, changed at once.
+                val name = p.name.ifBlank { "?" }
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.w3u_may_listen)) },
+                    leadingIcon = { Icon(Icons.Rounded.SwapHoriz, contentDescription = null) },
+                    trailingIcon = { Switch(checked = p.mayReceive, onCheckedChange = null) },
+                    onClick = {
+                        open = false
+                        feel.tap()
+                        val allow = !p.mayReceive
+                        val main = android.os.Handler(android.os.Looper.getMainLooper())
+                        Wfas3Android.bg {
+                            val r = Wfas3Android.setMayReceive(p.slot, allow)
+                            val msg = when (r) {
+                                Wfas3Android.PermChange.DONE -> if (allow) R.string.w3u_may_listen_on else R.string.w3u_may_listen_off
+                                Wfas3Android.PermChange.CONNECTED -> R.string.w3u_may_listen_busy
+                                Wfas3Android.PermChange.FAILED -> R.string.w3u_may_listen_failed
+                            }
+                            main.post { Toast.makeText(context, context.getString(msg, name), Toast.LENGTH_LONG).show() }
                         }
                     }
                 )

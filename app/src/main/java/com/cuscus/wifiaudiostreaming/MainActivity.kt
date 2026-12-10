@@ -239,14 +239,19 @@ class MainActivity : ComponentActivity() {
     /**
      * The system draws the splash before any code of the app runs, from the
      * theme it has for the app. From Android 13 the app can change that theme
-     * for the launches that follow: the app's colours when the wallpaper
-     * colours are off, the manifest theme (0) when they are on. Android 12
+     * for the launches that follow: black and white when the app is in black
+     * and white, the app's colours when the wallpaper colours are off, the
+     * manifest theme (0) when they are on. Android 12
      * has no such call, so there the splash keeps the wallpaper colours;
      * before Android 12 it always has the app's colours.
      */
-    private fun applySplashColours(dynamicColor: Boolean) {
+    private fun applySplashColours(dynamicColor: Boolean, monochrome: Boolean) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
-        val theme = if (dynamicColor) 0 else R.style.Theme_WiFiAudioStreaming_Splash_App
+        val theme = when {
+            monochrome -> R.style.Theme_WiFiAudioStreaming_Splash_Mono
+            dynamicColor -> 0
+            else -> R.style.Theme_WiFiAudioStreaming_Splash_App
+        }
         runCatching { splashScreen.setSplashScreenTheme(theme) }
     }
 
@@ -307,12 +312,14 @@ class MainActivity : ComponentActivity() {
                 }.getOrDefault(false)
             }
             val calm = systemCalm || (appSettings?.calmMotion ?: false)
-            // The next launch's splash follows the wallpaper colours setting.
+            // The next launch's splash follows the colour settings.
             val savedDynamicColor = appSettings?.dynamicColor
-            LaunchedEffect(savedDynamicColor) {
-                if (savedDynamicColor != null) applySplashColours(savedDynamicColor)
+            val savedMonochrome = appSettings?.monochrome
+            LaunchedEffect(savedDynamicColor, savedMonochrome) {
+                if (savedDynamicColor != null && savedMonochrome != null) applySplashColours(savedDynamicColor, savedMonochrome)
             }
-            WiFiAudioStreamingTheme(dynamicColor = appSettings?.dynamicColor ?: true, calm = calm) {
+            val monochrome = appSettings?.monochrome ?: false
+            WiFiAudioStreamingTheme(dynamicColor = appSettings?.dynamicColor ?: true, monochrome = monochrome, calm = calm) {
 
                 val blackoutActive = BlackoutController.active.value
                 val outlinedSkin = blackoutActive
@@ -321,6 +328,7 @@ class MainActivity : ComponentActivity() {
                     LocalHapticsEnabled provides (appSettings?.hapticsEnabled ?: true),
                     LocalOutlinedSkin provides outlinedSkin,
                     LocalCalmMotion provides calm,
+                    LocalMonochrome provides monochrome,
                     LocalSystemCalmMotion provides systemCalm
                 ) {
                 MaterialTheme(
@@ -350,6 +358,20 @@ class MainActivity : ComponentActivity() {
                                             changelogDone = true
                                             viewModel.markChangelogSeen()
                                         }
+                                    )
+                                    return@Crossfade
+                                }
+
+                                // The security notice comes after the welcome screen and the
+                                // changelog; the app starts only once it is accepted.
+                                var noticeAccepted by remember { mutableStateOf(SecurityNotice.accepted(applicationContext)) }
+                                if (!noticeAccepted) {
+                                    SecurityNoticeScreen(
+                                        onAccept = {
+                                            SecurityNotice.accept(applicationContext)
+                                            noticeAccepted = true
+                                        },
+                                        onDismiss = { finishAndRemoveTask() }
                                     )
                                     return@Crossfade
                                 }
@@ -862,7 +884,7 @@ class MainActivity : ComponentActivity() {
             is com.cuscus.wifiaudiostreaming.wfas3.Wfas3ClientState.Waiting -> c.pair
             else -> -1
         }
-        LaunchedEffect(accessPairs, accessPairsRead, v3On, currentSettings.v3LastPair, playingPair, currentSettings.dynamicColor) {
+        LaunchedEffect(accessPairs, accessPairsRead, v3On, currentSettings.v3LastPair, playingPair, currentSettings.dynamicColor, currentSettings.monochrome) {
             V3Access.sync(
                 context,
                 pairs = if (accessPairsRead) accessPairs else null,
@@ -870,6 +892,7 @@ class MainActivity : ComponentActivity() {
                 lastPair = currentSettings.v3LastPair,
                 playingPair = playingPair,
                 dynamicColor = currentSettings.dynamicColor,
+                monochrome = currentSettings.monochrome,
             )
         }
 
@@ -1063,6 +1086,7 @@ class MainActivity : ComponentActivity() {
             onDisconnectionSoundChange = viewModel::setDisconnectionSoundEnabled,
             onHapticsChange = viewModel::setHapticsEnabled,
             onDynamicColorChange = viewModel::setDynamicColor,
+            onMonochromeChange = viewModel::setMonochrome,
             onCalmMotionChange = viewModel::setCalmMotion,
             onBackgroundSpectrumChange = viewModel::setBackgroundSpectrumSettings,
             onBlackoutOutlinedChange = viewModel::setBlackoutOutlinedUi,
@@ -1317,15 +1341,16 @@ class MainActivity : ComponentActivity() {
     private fun startMediaProjectionRequest(bypassMic: Boolean = false) {
         val settings = viewModel.appSettings.value ?: return
         val userMulticast = viewModel.isMulticastMode.value
-        fun command(sidecars: Boolean) = ScriptCommand(
+        // The user's own choice only: whether the other protocols force the
+        // group is decided once, in resolveServerParams (ServerDelivery). Passing
+        // it forced from here put WFAS v3 on multicast with the browser stream on.
+        val command = ScriptCommand(
             ScriptActionType.START_SERVER,
-            mapOf("multicast" to (userMulticast || sidecars).toString())
+            mapOf("multicast" to userMulticast.toString())
         )
-        val sidecars = settings.rtpEnabled || settings.httpEnabled ||
-            settings.dlnaEnabled || settings.snapcastEnabled
         requestServerStart(
-            ScriptExecutor.resolveServerParams(settings, command(sidecars)),
-            wfasOnly = ScriptExecutor.resolveWfasOnlyParams(settings, command(false)),
+            ScriptExecutor.resolveServerParams(settings, command),
+            wfasOnly = ScriptExecutor.resolveWfasOnlyParams(settings, command),
             bypassMic = bypassMic
         )
     }

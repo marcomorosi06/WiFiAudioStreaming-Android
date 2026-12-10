@@ -59,6 +59,8 @@ import androidx.glance.material3.ColorProviders
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
+import com.cuscus.wifiaudiostreaming.ui.theme.MonoDark
+import com.cuscus.wifiaudiostreaming.ui.theme.MonoLight
 import com.cuscus.wifiaudiostreaming.ui.theme.PulseDark
 import com.cuscus.wifiaudiostreaming.ui.theme.PulseLight
 
@@ -74,12 +76,16 @@ import com.cuscus.wifiaudiostreaming.ui.theme.PulseLight
  * app.
  */
 
-/** The theme of the widgets: the wallpaper colours or the app's own palette, as the app's setting says. */
+/** The theme of the widgets: black and white, the wallpaper colours or the app's own palette, as the app's settings say. */
 @Composable
 fun WfasGlanceTheme(context: Context, content: @Composable () -> Unit) {
-    val dynamic = V3Access.read(context).dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    if (dynamic) GlanceTheme(content = content)
-    else GlanceTheme(colors = ColorProviders(light = PulseLight, dark = PulseDark), content = content)
+    val snap = V3Access.read(context)
+    val dynamic = snap.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    when {
+        snap.monochrome -> GlanceTheme(colors = ColorProviders(light = MonoLight, dark = MonoDark), content = content)
+        dynamic -> GlanceTheme(content = content)
+        else -> GlanceTheme(colors = ColorProviders(light = PulseLight, dark = PulseDark), content = content)
+    }
 }
 
 class PairsWidget : GlanceAppWidget() {

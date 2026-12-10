@@ -16,5 +16,8 @@
     <style name="Theme.WiFiAudioStreaming.Splash.App" parent="Theme.WiFiAudioStreaming.Splash">
         <item name="windowSplashScreenBackground">@color/splash_app_background</item>
     </style>
+    <style name="Theme.WiFiAudioStreaming.Splash.Mono" parent="Theme.WiFiAudioStreaming.Splash">
+        <item name="windowSplashScreenBackground">@color/splash_mono_background</item>
+    </style>
 
 </resources>

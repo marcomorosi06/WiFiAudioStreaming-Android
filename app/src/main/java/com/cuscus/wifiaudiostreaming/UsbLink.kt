@@ -6,7 +6,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
 import android.provider.Settings
-import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.net.Inet4Address
@@ -100,7 +99,7 @@ object UsbLink {
                 @Suppress("UnspecifiedRegisterReceiverFlag")
                 context.registerReceiver(r, filter)
             }
-        }.onFailure { Log.w(TAG, "registerReceiver failed: ${it.message}") }
+        }.onFailure { AppLog.w(TAG, "registerReceiver failed: ${it.message}") }
     }
 
     private fun detach() {
@@ -140,7 +139,7 @@ object UsbLink {
         )
         if (next != _state.value) {
             _state.value = next
-            Log.i(TAG, "state=$next")
+            AppLog.i(TAG, "state=$next")
         }
         return next
     }
@@ -156,6 +155,20 @@ object UsbLink {
     }
 
     fun isReady(): Boolean = enabled && activeInterface() != null
+
+    /**
+     * USB mode means the cable only: while it is on, no audio leaves through
+     * any other network, whatever protocol. WFAS v3 keeps to the cable in its
+     * engine (Wfas3Engine.keepToLink); WFAS v2 through WfasPolicy; HTTP and
+     * RTP serve the cable alone, and DLNA and Snapcast, which only work on a
+     * network, stay off. While the cable is not there nothing is sent.
+     */
+    fun cableOnly(): Boolean = enabled
+
+    /** The IPv4 address of this device on the cable, or null while it is not there. */
+    fun cableAddress(): java.net.InetAddress? = activeInterface()?.let { iface ->
+        runCatching { iface.inetAddresses.toList().firstOrNull { it is Inet4Address && !it.isLoopbackAddress } }.getOrNull()
+    }
 
     fun effectiveLatencyMs(configured: Int): Int =
         if (isReady()) minOf(configured, latencyMs) else configured

@@ -182,6 +182,8 @@ data class AppSettings(
     val hapticsEnabled: Boolean = true,
     // Colours from the wallpaper (Android 12+); off: the app's own violet palette.
     val dynamicColor: Boolean = true,
+    // Black and white: greys only, pure black (#000000) in the dark theme; it wins over both palettes.
+    val monochrome: Boolean = false,
     // Fewer bounces and shapes that barely turn; on by itself when Android's animations are off.
     val calmMotion: Boolean = false,
     val blackoutOutlinedUi: Boolean = false,
@@ -265,6 +267,7 @@ class SettingsDataStore(context: Context) {
         val AUTO_UPDATE_CHECK_ENABLED = booleanPreferencesKey("auto_update_check_enabled")
         val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
+        val MONOCHROME = booleanPreferencesKey("monochrome")
         val CALM_MOTION = booleanPreferencesKey("calm_motion")
         val BLACKOUT_OUTLINED_UI = booleanPreferencesKey("blackout_outlined_ui")
         val DEVELOPER_MODE = booleanPreferencesKey("developer_mode")
@@ -421,6 +424,7 @@ class SettingsDataStore(context: Context) {
             disconnectionSoundEnabled = preferences[PreferencesKeys.DISCONNECTION_SOUND_ENABLED] ?: true,
             hapticsEnabled = preferences[PreferencesKeys.HAPTICS_ENABLED] ?: true,
             dynamicColor = preferences[PreferencesKeys.DYNAMIC_COLOR] ?: true,
+            monochrome = preferences[PreferencesKeys.MONOCHROME] ?: false,
             calmMotion = preferences[PreferencesKeys.CALM_MOTION] ?: false,
             blackoutOutlinedUi = preferences[PreferencesKeys.BLACKOUT_OUTLINED_UI] ?: false,
             developerMode = preferences[PreferencesKeys.DEVELOPER_MODE] ?: false,
@@ -872,6 +876,12 @@ class SettingsDataStore(context: Context) {
     suspend fun saveDynamicColor(enabled: Boolean) {
         dataStore.edit { preferences ->
             preferences[PreferencesKeys.DYNAMIC_COLOR] = enabled
+        }
+    }
+
+    suspend fun saveMonochrome(enabled: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[PreferencesKeys.MONOCHROME] = enabled
         }
     }
 

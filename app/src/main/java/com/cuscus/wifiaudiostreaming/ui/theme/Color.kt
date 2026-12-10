@@ -98,3 +98,81 @@ val PulseLight = lightColorScheme(
     errorContainer = Color(0xFFFFDAD6),
     onErrorContainer = Color(0xFF93000A)
 )
+
+/**
+ * Black and white: only greys, with pure black (#000000) as the page of the
+ * dark theme and pure white of the light one; the strong colour is white on
+ * black (black on white), containers are steps of grey. It wins over the
+ * wallpaper colours and over the app's palette. Errors stay red: they must
+ * not be missed. Every colour and its "on" colour have a contrast of 7:1 or
+ * more, outlines 4.5:1 on the page.
+ */
+val MonoDark = darkColorScheme(
+    primary = Color(0xFFFFFFFF),
+    onPrimary = Color(0xFF000000),
+    primaryContainer = Color(0xFF333333),
+    onPrimaryContainer = Color(0xFFFFFFFF),
+    inversePrimary = Color(0xFF3A3A3A),
+    secondary = Color(0xFFD4D4D4),
+    onSecondary = Color(0xFF000000),
+    secondaryContainer = Color(0xFF2A2A2A),
+    onSecondaryContainer = Color(0xFFEDEDED),
+    tertiary = Color(0xFFBDBDBD),
+    onTertiary = Color(0xFF000000),
+    tertiaryContainer = Color(0xFF242424),
+    onTertiaryContainer = Color(0xFFE3E3E3),
+    background = Color(0xFF000000),
+    onBackground = Color(0xFFFFFFFF),
+    surface = Color(0xFF000000),
+    onSurface = Color(0xFFFFFFFF),
+    surfaceVariant = Color(0xFF1F1F1F),
+    onSurfaceVariant = Color(0xFFBDBDBD),
+    surfaceContainerLowest = Color(0xFF000000),
+    surfaceContainerLow = Color(0xFF0D0D0D),
+    surfaceContainer = Color(0xFF141414),
+    surfaceContainerHigh = Color(0xFF1C1C1C),
+    surfaceContainerHighest = Color(0xFF262626),
+    inverseSurface = Color(0xFFEDEDED),
+    inverseOnSurface = Color(0xFF141414),
+    outline = Color(0xFF8A8A8A),
+    outlineVariant = Color(0xFF3D3D3D),
+    error = Color(0xFFFFB4AB),
+    onError = Color(0xFF690005),
+    errorContainer = Color(0xFF93000A),
+    onErrorContainer = Color(0xFFFFDAD6)
+)
+
+val MonoLight = lightColorScheme(
+    primary = Color(0xFF000000),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFE0E0E0),
+    onPrimaryContainer = Color(0xFF000000),
+    inversePrimary = Color(0xFFD4D4D4),
+    secondary = Color(0xFF3B3B3B),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFEBEBEB),
+    onSecondaryContainer = Color(0xFF1A1A1A),
+    tertiary = Color(0xFF575757),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFF0F0F0),
+    onTertiaryContainer = Color(0xFF1F1F1F),
+    background = Color(0xFFFFFFFF),
+    onBackground = Color(0xFF000000),
+    surface = Color(0xFFFFFFFF),
+    onSurface = Color(0xFF000000),
+    surfaceVariant = Color(0xFFE6E6E6),
+    onSurfaceVariant = Color(0xFF424242),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF7F7F7),
+    surfaceContainer = Color(0xFFF0F0F0),
+    surfaceContainerHigh = Color(0xFFEAEAEA),
+    surfaceContainerHighest = Color(0xFFE2E2E2),
+    inverseSurface = Color(0xFF1F1F1F),
+    inverseOnSurface = Color(0xFFF2F2F2),
+    outline = Color(0xFF707070),
+    outlineVariant = Color(0xFFC4C4C4),
+    error = Color(0xFFBA1A1A),
+    onError = Color(0xFFFFFFFF),
+    errorContainer = Color(0xFFFFDAD6),
+    onErrorContainer = Color(0xFF93000A)
+)

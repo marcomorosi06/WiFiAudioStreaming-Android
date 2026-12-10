@@ -475,7 +475,7 @@ class SnapcastBrowser(
                     } else {
                         @Suppress("DEPRECATION") joinGroup(group)
                     }
-                    SnapLog.d("[Snapcast/browse] in ascolto su ${iface?.name ?: "interfaccia di default"}")
+                    SnapLog.d("[Snapcast/browse] listening on ${iface?.name ?: "the default interface"}")
                 }
                 liveSocket = socket
 
@@ -499,7 +499,7 @@ class SnapcastBrowser(
                         asked++
                         queries.forEach { q ->
                             runCatching { socket.send(DatagramPacket(q, q.size, group, MDNS_PORT)) }
-                                .onFailure { SnapLog.d("[Snapcast/browse] domanda non spedita: ${it.message}") }
+                                .onFailure { SnapLog.d("[Snapcast/browse] query not sent: ${it.message}") }
                         }
                     }
 
@@ -518,17 +518,17 @@ class SnapcastBrowser(
                     heard++
                     val rec = SnapcastDns.parseResponse(packet.data, packet.length)
                     if (rec.services.isNotEmpty() || rec.addresses.isNotEmpty()) {
-                        SnapLog.d("[Snapcast/browse] da ${packet.address?.hostAddress}: " +
-                                "${rec.services.size} servizi, ${rec.addresses.size} indirizzi" +
-                                (if (rec.goodbyes.isNotEmpty()) ", ${rec.goodbyes.size} addii" else ""))
+                        SnapLog.d("[Snapcast/browse] from ${packet.address?.hostAddress}: " +
+                                "${rec.services.size} services, ${rec.addresses.size} addresses" +
+                                (if (rec.goodbyes.isNotEmpty()) ", ${rec.goodbyes.size} goodbyes" else ""))
                     }
                     ingest(rec)
                 }
             } catch (e: Exception) {
-                SnapLog.d("[Snapcast/browse] interrotto: ${e.message}")
+                SnapLog.d("[Snapcast/browse] interrupted: ${e.message}")
             } finally {
-                SnapLog.d("[Snapcast/browse] fine: $asked giri di domande, " +
-                             "$heard pacchetti letti, ${lastEmitted.size} server")
+                SnapLog.d("[Snapcast/browse] done: $asked rounds of queries, " +
+                             "$heard packets read, ${lastEmitted.size} servers")
                 liveSocket = null
                 runCatching { socket?.close() }
             }

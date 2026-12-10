@@ -11,17 +11,18 @@
 
 package com.cuscus.wifiaudiostreaming.snapcast
 
-import android.util.Log
+import com.cuscus.wifiaudiostreaming.AppLog
+
 
 /**
- * Il registro del client Snapcast.
+ * The log of the Snapcast client, through AppLog (off unless turned on in the settings).
  *
- * Esiste per una ragione sola: i file di rete sono gli stessi dell'app
- * desktop, dove il registro si chiama AppDebug. Tenere qui l'unico punto di
- * traduzione vuol dire che il resto del file resta identico riga per riga, e
- * che le due versioni si possono ancora confrontare a colpo d'occhio.
+ * It exists for one reason: the network files are the same as the desktop
+ * app's, where the log is called AppDebug. Keeping the only translation here
+ * leaves the rest of the file identical line by line, so the two versions
+ * can still be compared at a glance.
  */
 internal object SnapLog {
     private const val TAG = "Snapcast"
-    fun d(msg: String) = Log.d(TAG, msg)
+    fun d(msg: String) = AppLog.d(TAG, msg)
 }

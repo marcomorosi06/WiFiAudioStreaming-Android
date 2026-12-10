@@ -406,6 +406,7 @@ fun ExpressiveHomeScreen(
                         appSettings.authKey.isBlank(),
                 canStartServer = WfasPolicy.canStartServerWith(
                     appSettings.wfasMode,
+                    appSettings.usbModeEnabled,
                     usbLinkState.isReady,
                     appSettings.rtpEnabled,
                     appSettings.httpEnabled,

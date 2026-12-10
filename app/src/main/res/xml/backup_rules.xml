@@ -20,8 +20,14 @@
     shows which. The pairings themselves never leave the phone, so neither
     does this: on another phone the slots would name other pairings.
 -->
+<!--
+    security_notice.xml says which version of the security notice was
+    accepted (SecurityNotice). It stays on the phone: a restored phone shows
+    the notice again before WFAS v3 can run.
+-->
 <full-backup-content>
     <exclude domain="sharedpref" path="wfas_secrets.xml" />
     <exclude domain="file" path="datastore/" />
     <exclude domain="sharedpref" path="wfas3_access.xml" />
+    <exclude domain="sharedpref" path="security_notice.xml" />
 </full-backup-content>

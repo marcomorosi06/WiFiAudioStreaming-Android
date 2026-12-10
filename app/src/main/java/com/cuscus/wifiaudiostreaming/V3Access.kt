@@ -75,6 +75,7 @@ object V3Access {
     private const val KEY_LAST = "last_pair"
     private const val KEY_PLAYING = "playing_pair"
     private const val KEY_DYNAMIC = "dynamic_color"
+    private const val KEY_MONO = "monochrome"
     private const val KEY_TILE = "tile_"
 
     /** How many tiles there are for single paired servers (PairTile1Service..PairTile4Service). */
@@ -100,6 +101,7 @@ object V3Access {
         val lastPair: Int,
         val playingPair: Int,
         val dynamicColor: Boolean,
+        val monochrome: Boolean,
     ) {
         val last: SavedPair? get() = pairs.firstOrNull { it.slot == lastPair } ?: pairs.singleOrNull()
         val playing: SavedPair? get() = pairs.firstOrNull { it.slot == playingPair }
@@ -122,6 +124,7 @@ object V3Access {
             lastPair = p.getInt(KEY_LAST, -1),
             playingPair = p.getInt(KEY_PLAYING, -1),
             dynamicColor = p.getBoolean(KEY_DYNAMIC, true),
+            monochrome = p.getBoolean(KEY_MONO, false),
         )
     }
 
@@ -138,6 +141,7 @@ object V3Access {
         lastPair: Int,
         playingPair: Int,
         dynamicColor: Boolean,
+        monochrome: Boolean,
     ) {
         val app = context.applicationContext
         val before = read(app)
@@ -150,6 +154,7 @@ object V3Access {
             .putInt(KEY_LAST, lastPair)
             .putInt(KEY_PLAYING, if (v3On) playingPair else -1)
             .putBoolean(KEY_DYNAMIC, dynamicColor)
+            .putBoolean(KEY_MONO, monochrome)
             .apply()
         val now = read(app)
         if (now.pairs != before.pairs || now.v3On != before.v3On) updateShortcuts(app, now)

@@ -275,7 +275,7 @@ object SnapcastReceiver {
                 val stillListed = _controlStatus.value.status.groups
                     .any { g -> g.clients.any { it.id == clientId } }
                 if (!stillListed) {
-                    SnapLog.d("[Snapcast/ctrl] il server non ha rialloggiato $clientId: ripristino")
+                    SnapLog.d("[Snapcast/ctrl] the server did not re-register $clientId: restoring")
                     _splitSupported.value = false
                     ctrl.setGroupClients(group.id, original)
                     ctrl.refresh()

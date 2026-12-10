@@ -294,7 +294,7 @@ class SnapcastControlClient(
                     runSession(this)
                 } catch (e: Exception) {
                     if (!stopping) {
-                        SnapLog.d("[Snapcast/ctrl] tentativo ${attempts.get()} fallito: ${describe(e)}")
+                        SnapLog.d("[Snapcast/ctrl] attempt ${attempts.get()} failed: ${describe(e)}")
                         publish(SnapControlState.ERROR, describe(e))
                     }
                 }
@@ -313,8 +313,8 @@ class SnapcastControlClient(
         // L'indirizzo si risolve prima e si logga: se quello che finisce nel
         // socket non e' quello che la UI mostra, si vede qui e non altrove.
         val target = InetSocketAddress(host, port)
-        SnapLog.d("[Snapcast/ctrl] tentativo $attempt verso $target " +
-                     "(risolto=${target.address?.hostAddress ?: "NON RISOLTO"})")
+        SnapLog.d("[Snapcast/ctrl] attempt $attempt to $target " +
+                     "(resolved=${target.address?.hostAddress ?: "NOT RESOLVED"})")
 
         val sock = Socket()
         try {

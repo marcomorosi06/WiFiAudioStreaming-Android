@@ -12,7 +12,6 @@
 package com.cuscus.wifiaudiostreaming
 
 import android.media.AudioTrack
-import android.util.Log
 
 class PlayoutGovernor(
     private val track: AudioTrack,
@@ -90,7 +89,7 @@ class PlayoutGovernor(
             track.play()
         }
         noteReset()
-        Log.w(tag, "[PLAYOUT] resync: buffered ${(buffered / framesPerMs).toInt()}ms over budget, buffer flushed")
+        AppLog.w(tag, "[PLAYOUT] resync: buffered ${(buffered / framesPerMs).toInt()}ms over budget, buffer flushed")
         return true
     }
 
@@ -108,7 +107,7 @@ class PlayoutGovernor(
         val now = System.currentTimeMillis()
         if (now - lastLogAt > 10_000L) {
             lastLogAt = now
-            Log.d(tag, "[PLAYOUT] buffered=${(buffered / framesPerMs).toInt()}ms target=${(targetFrames / framesPerMs).toInt()}ms rate=$newRate")
+            AppLog.d(tag, "[PLAYOUT] buffered=${(buffered / framesPerMs).toInt()}ms target=${(targetFrames / framesPerMs).toInt()}ms rate=$newRate")
         }
     }
 }

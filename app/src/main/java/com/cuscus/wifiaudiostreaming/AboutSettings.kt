@@ -39,6 +39,13 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.material.icons.outlined.GppMaybe
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -140,6 +147,22 @@ fun AboutGroups(
             icon = Icons.Outlined.HelpOutline,
             onClick = onShowOnboarding
         )
+        var notice by remember { mutableStateOf(false) }
+        SettingsClickableItem(
+            title = stringResource(R.string.settings_item_security_notice_title),
+            description = stringResource(R.string.settings_item_security_notice_desc),
+            icon = Icons.Outlined.GppMaybe,
+            onClick = { notice = true }
+        )
+        if (notice) {
+            // Shown again, to read: a single Close button.
+            Dialog(
+                onDismissRequest = { notice = false },
+                properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+            ) {
+                SecurityNoticeScreen(onAccept = null, onDismiss = { notice = false })
+            }
+        }
     }
 }
 

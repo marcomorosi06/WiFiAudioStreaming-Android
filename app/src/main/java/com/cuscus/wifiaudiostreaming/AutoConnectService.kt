@@ -23,7 +23,6 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
-import android.util.Log
 import com.cuscus.wifiaudiostreaming.data.AutoConnectEntry
 import com.cuscus.wifiaudiostreaming.data.SecretStore
 import com.cuscus.wifiaudiostreaming.data.SettingsDataStore
@@ -103,7 +102,7 @@ class AutoConnectService : Service() {
             return START_STICKY
         }
 
-        Log.d("AutoConnect", "Servizio Avviato. Inizio loop di background.")
+        AppLog.d("AutoConnect", "Service started, background loop running")
 
         listenJob = serviceScope.launch(Dispatchers.IO) {
             val settingsDataStore = SettingsDataStore(applicationContext)
@@ -113,7 +112,7 @@ class AutoConnectService : Service() {
                 val prefs = settingsDataStore.settingsFlow.first()
 
                 if (!prefs.autoConnectEnabled) {
-                    Log.d("AutoConnect", "Auto-connect disabilitato. Arresto servizio.")
+                    AppLog.d("AutoConnect", "Auto-connect off, stopping the service")
                     stopSelf()
                     return@launch
                 }
@@ -156,12 +155,12 @@ class AutoConnectService : Service() {
                         }
                         if (wifiIface != null) {
                             socket.networkInterface = wifiIface
-                            Log.d("AutoConnect", "Forzata interfaccia di rete: ${wifiIface.name}")
+                            AppLog.d("AutoConnect", "Network interface forced: ${wifiIface.name}")
                         }
                     } catch (e: Exception) {}
 
                     MulticastNet.joinAllGroups(socket)
-                    Log.d("AutoConnect", "Socket Multicast APERTO e in ASCOLTO sulla porta 9091")
+                    AppLog.d("AutoConnect", "Multicast socket open, listening on port 9091")
 
                     val buffer = ByteArray(1024)
                     val packet = DatagramPacket(buffer, buffer.size)
@@ -174,7 +173,7 @@ class AutoConnectService : Service() {
                             val remoteIp = packet.address.hostAddress
 
                             if (remoteIp != null && remoteIp != localIp && message.startsWith("WIFI_AUDIO_STREAMER_DISCOVERY")) {
-                                Log.d("AutoConnect", "-> Ricevuto UDP da $remoteIp: $message")
+                                AppLog.d("AutoConnect", "UDP from $remoteIp: $message")
 
                                 val parts = message.split(";")
                                 if (parts.size >= 4) {
@@ -210,7 +209,7 @@ class AutoConnectService : Service() {
                                     val blockedIp = blockedByUnknownSsid
                                     if (matched == null && blockedIp != null && blockedIp != lastSsidHintIp) {
                                         lastSsidHintIp = blockedIp
-                                        Log.w("AutoConnect", "SSID non leggibile: voce $blockedIp legata a una rete, nessuna connessione")
+                                        AppLog.w("AutoConnect", "SSID unreadable: entry $blockedIp is bound to a network, not connecting")
                                         NotificationCenter.post(
                                             this@AutoConnectService,
                                             NotificationCenter.ID_AUTO_CONNECT,
@@ -224,7 +223,7 @@ class AutoConnectService : Service() {
                                     // server happens to be broadcasting on the network.
                                     if (matched != null) {
                                         val port = matched?.port ?: beaconPort
-                                        Log.d("AutoConnect", "MATCH POSITIVO. Preparo la connessione a $remoteIp:$port")
+                                        AppLog.d("AutoConnect", "Match: connecting to $remoteIp:$port")
                                         val micTok = parts.firstOrNull { it.startsWith("mic=") }
                                             ?.removePrefix("mic=")
                                         targetServer = ServerInfo(
@@ -249,7 +248,7 @@ class AutoConnectService : Service() {
                     try {
                         MulticastNet.leaveAllGroups(socket)
                         socket.close()
-                        Log.d("AutoConnect", "Socket CHIUSO correttamente.")
+                        AppLog.d("AutoConnect", "Socket closed")
                     } catch (e: Exception) {}
 
                 } catch (e: Exception) {
@@ -274,7 +273,7 @@ class AutoConnectService : Service() {
                     NetworkManager.clientKeyFromInvite = false
 
                     try {
-                        Log.d("AutoConnect", "Avvio Service per Client a ${targetServer.ip}")
+                        AppLog.d("AutoConnect", "Starting the client service for ${targetServer.ip}")
                         val clientIntent = Intent(applicationContext, ClientService::class.java)
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                             applicationContext.startForegroundService(clientIntent)
@@ -294,7 +293,7 @@ class AutoConnectService : Service() {
                             connectionSoundEnabled = prefs.connectionSoundEnabled,
                             disconnectionSoundEnabled = prefs.disconnectionSoundEnabled,
                             onServerDisconnected = {
-                                Log.d("AutoConnect", "Callback disconnessione ricevuta. Reset dello stato.")
+                                AppLog.d("AutoConnect", "Disconnection callback, state reset")
                                 NetworkManager.isStreamingCurrent.value = false
                                 val stopIntent = Intent(applicationContext, ClientService::class.java)
                                 applicationContext.stopService(stopIntent)
@@ -309,7 +308,7 @@ class AutoConnectService : Service() {
                         while (NetworkManager.isStreamingCurrent.value) {
                             delay(5000)
                         }
-                        Log.d("AutoConnect", "Disconnesso. Ripresa del loop di ascolto.")
+                        AppLog.d("AutoConnect", "Disconnected, listening again")
                     }
                 }
             }
@@ -328,7 +327,7 @@ class AutoConnectService : Service() {
         val found = Wfas3Android.locate(ctx, 3000L)
         if (found.isEmpty()) return
         val slot = prefs.v3LastPair.takeIf { it in found.keys } ?: found.keys.singleOrNull() ?: return
-        Log.d("AutoConnect", "WFAS v3: paired server $slot answered, connecting")
+        AppLog.d("AutoConnect", "WFAS v3: paired server $slot answered, connecting")
         val clientIntent = Intent(ctx, ClientService::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) ctx.startForegroundService(clientIntent)
         else ctx.startService(clientIntent)
@@ -338,7 +337,7 @@ class AutoConnectService : Service() {
     }
 
     override fun onDestroy() {
-        Log.d("AutoConnect", "Servizio distrutto.")
+        AppLog.d("AutoConnect", "Service destroyed")
         serviceScope.cancel()
         stopForeground(STOP_FOREGROUND_REMOVE)
         NotificationCenter.cancel(this, NotificationCenter.ID_AUTO_CONNECT)

@@ -41,7 +41,6 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.os.Build
-import android.util.Log
 
 /**
  * Dove finisce il PCM decodificato.
@@ -82,7 +81,7 @@ fun openPcmPlaybackSink(sampleRate: Int, channels: Int, bufferMs: Int, tag: Stri
 
     val minBuffer = AudioTrack.getMinBufferSize(sampleRate, channelMask, AudioFormat.ENCODING_PCM_16BIT)
     if (minBuffer == AudioTrack.ERROR || minBuffer == AudioTrack.ERROR_BAD_VALUE) {
-        Log.e(tag, "AudioTrack non regge ${sampleRate}Hz/${ch}ch")
+        AppLog.e(tag, "AudioTrack cannot play ${sampleRate}Hz/${ch}ch")
         return null
     }
 
@@ -116,7 +115,7 @@ fun openPcmPlaybackSink(sampleRate: Int, channels: Int, bufferMs: Int, tag: Stri
         }
         b.build()
     }.getOrElse {
-        Log.e(tag, "AudioTrack non si apre: ${it.message}")
+        AppLog.e(tag, "AudioTrack does not open: ${it.message}")
         return null
     }
 
@@ -173,7 +172,7 @@ private class AudioTrackSink(
             pending.reset()
             started = true
             runCatching { track.play() }
-            Log.d(tag, "riempimento fatto: ${filled.size / frameSize * 1000 / sampleRate} ms, parte")
+            AppLog.d(tag, "prefill done: ${filled.size / frameSize * 1000 / sampleRate} ms, starting")
             // write() conta gia' quel che ha scritto: il governatore parte
             // sapendo di avere la coda piena, che e' il suo punto di
             // riferimento. Azzerarla qui gli farebbe credere di essere a secco

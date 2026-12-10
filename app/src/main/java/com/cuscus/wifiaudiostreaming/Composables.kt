@@ -284,9 +284,10 @@ fun WiFiAudioStreamingApp(
                     streamInternal = appSettings.streamInternal,
                     streamMic = appSettings.streamMic,
                     isMulticast = isMulticastMode,
-                    rtpEnabled = appSettings.rtpEnabled,
-                    forceMulticast = appSettings.httpEnabled || appSettings.dlnaEnabled ||
-                            appSettings.snapcastEnabled,
+                    // Only WFAS v2 is forced to multicast by the other protocols (ServerDelivery).
+                    rtpEnabled = appSettings.rtpEnabled && !Wfas3Settings.isV3(appSettings),
+                    forceMulticast = !Wfas3Settings.isV3(appSettings) && (appSettings.httpEnabled ||
+                            appSettings.dlnaEnabled || appSettings.snapcastEnabled),
                     onStreamInternalChange = onStreamInternalChange,
                     onStreamMicChange = onStreamMicChange,
                     onMulticastChange = onMulticastModeChange,
@@ -526,6 +527,7 @@ fun ExpressiveSettingsScreen(
     onDisconnectionSoundChange: (Boolean) -> Unit,
     onHapticsChange: (Boolean) -> Unit = {},
     onDynamicColorChange: (Boolean) -> Unit = {},
+    onMonochromeChange: (Boolean) -> Unit = {},
     onCalmMotionChange: (Boolean) -> Unit = {},
     onBackgroundSpectrumChange: (Boolean, String, Boolean, Int) -> Unit = { _, _, _, _ -> },
     onBlackoutOutlinedChange: (Boolean) -> Unit = {},
@@ -581,6 +583,7 @@ fun ExpressiveSettingsScreen(
             onDisconnectionSoundChange = onDisconnectionSoundChange,
             onHapticsChange = onHapticsChange,
             onDynamicColorChange = onDynamicColorChange,
+            onMonochromeChange = onMonochromeChange,
             onCalmMotionChange = onCalmMotionChange,
             onBackgroundSpectrumChange = onBackgroundSpectrumChange,
             onBlackoutOutlinedChange = onBlackoutOutlinedChange,
@@ -629,6 +632,7 @@ fun SettingsScreenContent(
     onDisconnectionSoundChange: (Boolean) -> Unit,
     onHapticsChange: (Boolean) -> Unit = {},
     onDynamicColorChange: (Boolean) -> Unit = {},
+    onMonochromeChange: (Boolean) -> Unit = {},
     onCalmMotionChange: (Boolean) -> Unit = {},
     onBackgroundSpectrumChange: (Boolean, String, Boolean, Int) -> Unit = { _, _, _, _ -> },
     onBlackoutOutlinedChange: (Boolean) -> Unit = {},
@@ -988,6 +992,7 @@ fun SettingsScreenContent(
                     )
                     if (!WfasPolicy.canStartServerWith(
                             appSettings.wfasMode,
+                            appSettings.usbModeEnabled,
                             usbLinkState.isReady,
                             appSettings.rtpEnabled,
                             appSettings.httpEnabled,
@@ -1106,9 +1111,16 @@ fun SettingsScreenContent(
                             if (canDynamic) R.string.settings_item_dynamic_color_desc else R.string.settings_item_dynamic_color_unavailable
                         ),
                         icon = Icons.Outlined.Wallpaper,
-                        isChecked = appSettings.dynamicColor && canDynamic,
-                        enabled = canDynamic,
+                        isChecked = appSettings.dynamicColor && canDynamic && !appSettings.monochrome,
+                        enabled = canDynamic && !appSettings.monochrome,
                         onCheckedChange = onDynamicColorChange
+                    )
+                    SettingsSwitchItem(
+                        title = stringResource(R.string.settings_item_monochrome_title),
+                        description = stringResource(R.string.settings_item_monochrome_desc),
+                        icon = Icons.Outlined.Contrast,
+                        isChecked = appSettings.monochrome,
+                        onCheckedChange = onMonochromeChange
                     )
                     val systemCalm = LocalSystemCalmMotion.current
                     SettingsSwitchItem(
@@ -1441,6 +1453,19 @@ fun SettingsScreenContent(
                         icon = Icons.Outlined.Code,
                         isChecked = appSettings.developerMode,
                         onCheckedChange = onDeveloperModeChange
+                    )
+
+                    // Logs in logcat: off by default in every build (AppLog).
+                    var logcat by remember { mutableStateOf(AppLog.isEnabled(context)) }
+                    SettingsSwitchItem(
+                        title = stringResource(R.string.settings_item_logcat_title),
+                        description = stringResource(R.string.settings_item_logcat_desc),
+                        icon = Icons.Outlined.Article,
+                        isChecked = logcat,
+                        onCheckedChange = { on ->
+                            AppLog.setEnabled(context, on)
+                            logcat = on
+                        }
                     )
 
                     // The noise reduction works on v2 streams only: with v3 it sits

@@ -19,4 +19,8 @@
     <color name="splash_app_background_top">#1D1A24</color>
     <color name="splash_app_accent">#D1BCFF</color>
     <color name="splash_app_icon_bg">#4F3B7B</color>
+    <!-- The splash in black and white (MonoLight, MonoDark), from Android 13. -->
+    <color name="splash_mono_background">#000000</color>
+    <color name="splash_mono_accent">#FFFFFF</color>
+    <color name="splash_mono_icon_bg">#333333</color>
 </resources>

@@ -356,7 +356,7 @@ object DlnaDiagnostics {
             entries.addLast(line)
             while (entries.size > MAX_ENTRIES) entries.removeFirst()
         }
-        android.util.Log.d(TAG, "[$tag] ${message.take(400)}")
+        AppLog.d(TAG, "[$tag] ${message.take(400)}")
     }
 
     fun clear() {

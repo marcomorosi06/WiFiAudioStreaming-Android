@@ -133,6 +133,12 @@ Uninstalling the app removes all of the above.
 
 ---
 
+**Logs.** The app writes nothing to the system log (logcat) unless you turn
+on Settings > About > Developer > *Write logs to logcat* (off by default).
+Then what it does goes there, in English, without keys, codes or PINs; on
+Android, apps cannot read other apps' logs, and logcat is read from a
+computer over adb. Turning it off stops it at once.
+
 ## 5. Permissions
 
 | Permission | Why |

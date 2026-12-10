@@ -28,6 +28,7 @@ import com.cuscus.wifiaudiostreaming.SecurityMode
 import com.cuscus.wifiaudiostreaming.UsbLink
 import com.cuscus.wifiaudiostreaming.WfasPolicy
 import com.cuscus.wifiaudiostreaming.Wfas3Android
+import com.cuscus.wifiaudiostreaming.ServerDelivery
 import com.cuscus.wifiaudiostreaming.Wfas3Settings
 import com.cuscus.wifiaudiostreaming.R
 import com.cuscus.wifiaudiostreaming.ServerInfo
@@ -114,9 +115,12 @@ object ScriptExecutor {
         val rtpEnabled = command.bool(ScriptParams.RTP) ?: settings.rtpEnabled
         val httpEnabled = command.bool(ScriptParams.HTTP) ?: settings.httpEnabled
         val snapcastEnabled = command.bool(ScriptParams.SNAPCAST) ?: settings.snapcastEnabled
-        val forcedMulticast = rtpEnabled || httpEnabled || settings.dlnaEnabled || snapcastEnabled
-        val multicast = forcedMulticast ||
-            (command.bool(ScriptParams.MULTICAST) ?: settings.lastMulticastMode)
+        // Only WFAS v2 needs its group path for the other protocols (ServerDelivery).
+        val multicast = ServerDelivery.multicast(
+            chosen = command.bool(ScriptParams.MULTICAST) ?: settings.lastMulticastMode,
+            v3 = Wfas3Settings.isV3(settings),
+            rtp = rtpEnabled, http = httpEnabled, dlna = settings.dlnaEnabled, snapcast = snapcastEnabled
+        )
         return ResolvedServerParams(
             streamInternal = command.bool(ScriptParams.INTERNAL) ?: settings.streamInternal,
             streamMic = command.bool(ScriptParams.MIC) ?: settings.streamMic,

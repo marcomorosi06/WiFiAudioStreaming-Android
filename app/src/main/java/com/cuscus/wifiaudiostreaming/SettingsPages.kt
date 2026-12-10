@@ -189,7 +189,7 @@ private fun settingsIndex(settings: AppSettings): List<SettingsHit> {
             R.string.settings_item_snapcast_control_port_title, R.string.settings_item_snapcast_codec_title,
             R.string.settings_item_snapcast_chunk_title)))
         add(IndexGroup(SettingsPage.APPEARANCE, "look", R.string.settings_group_look, listOf(
-            R.string.settings_item_dynamic_color_title, R.string.settings_item_calm_motion_title,
+            R.string.settings_item_dynamic_color_title, R.string.settings_item_monochrome_title, R.string.settings_item_calm_motion_title,
             R.string.settings_item_background_spectrum_title, R.string.settings_item_spectrum_style_title,
             R.string.settings_item_spectrum_groove_title, R.string.settings_item_spectrum_blackout_only_title,
             R.string.settings_item_blackout_outlined_title)))
@@ -204,7 +204,8 @@ private fun settingsIndex(settings: AppSettings): List<SettingsHit> {
         add(IndexGroup(SettingsPage.ABOUT, "updates", R.string.settings_group_updates, listOf(
             R.string.settings_item_auto_update_title, R.string.settings_item_check_update_title)))
         add(IndexGroup(SettingsPage.ABOUT, "developer", R.string.settings_group_developer,
-            if (settings.developerMode) listOf(R.string.settings_item_developer_title, R.string.nr_title) else listOf(R.string.settings_item_developer_title)))
+            if (settings.developerMode) listOf(R.string.settings_item_developer_title, R.string.settings_item_logcat_title, R.string.nr_title)
+            else listOf(R.string.settings_item_developer_title, R.string.settings_item_logcat_title)))
         if (Wfas3Settings.isV3(settings)) {
             add(IndexGroup(SettingsPage.LEGACY, "legacy", R.string.home_legacy_title, listOf(
                 R.string.main_audio_port_title, R.string.client_mic_port_title, R.string.settings_item_packet_size_title)))
@@ -214,7 +215,7 @@ private fun settingsIndex(settings: AppSettings): List<SettingsHit> {
         add(IndexGroup(SettingsPage.ABOUT, "project", R.string.about_group_project, listOf(
             R.string.about_source_title, R.string.source_code_android, R.string.source_code_desktop,
             R.string.source_code_protocol, R.string.support_kofi_title, R.string.settings_item_show_donation_title)))
-        add(IndexGroup(SettingsPage.ABOUT, "help", R.string.about_group_help, listOf(R.string.settings_item_show_intro_title)))    }
+        add(IndexGroup(SettingsPage.ABOUT, "help", R.string.about_group_help, listOf(R.string.settings_item_show_intro_title, R.string.settings_item_security_notice_title)))    }
     return groups.flatMap { g ->
         val groupTitle = stringResource(g.title)
         listOf(SettingsHit(groupTitle, g.page, g.key, groupTitle)) +
@@ -255,7 +256,11 @@ private fun pageSummary(page: SettingsPage, settings: AppSettings, versionName: 
     }
     SettingsPage.APPEARANCE -> buildList {
         val wallpaper = settings.dynamicColor && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
-        add(stringResource(if (wallpaper) R.string.settings_summary_colours_wallpaper else R.string.settings_summary_colours_app))
+        add(stringResource(when {
+            settings.monochrome -> R.string.settings_item_monochrome_title
+            wallpaper -> R.string.settings_summary_colours_wallpaper
+            else -> R.string.settings_summary_colours_app
+        }))
         if (settings.calmMotion || LocalSystemCalmMotion.current) add(stringResource(R.string.settings_summary_calm))
         if (!settings.hapticsEnabled) add(stringResource(R.string.settings_summary_no_vibration))
     }.joinToString(", ")

@@ -326,7 +326,7 @@ class SnapcastStreamClient(
      * latenza si aspetta che qualcosa cambi.
      */
     private fun reopenPlayer(dec: SnapcastAudioDecoder, bufferMs: Int) {
-        SnapLog.d("[Snapcast/stream] buffer ${status.bufferMs}ms -> ${bufferMs}ms: riapro la linea")
+        SnapLog.d("[Snapcast/stream] buffer ${status.bufferMs}ms -> ${bufferMs}ms: reopening the line")
         runCatching { sink?.close() }
         val out = openPlayer(dec.sampleRate, dec.channels, bufferMs.coerceAtLeast(80))
         sink = out
@@ -584,7 +584,7 @@ class SnapcastFlacDecoder private constructor(
         return runCatching { pump(data, offset, length) }.getOrElse {
             // Un decodificatore in errore non torna piu' indietro: si smette di
             // interrogarlo invece di riprovare a ogni blocco.
-            SnapLog.d("[Snapcast/flac] decodifica interrotta: ${it.message}")
+            SnapLog.d("[Snapcast/flac] decoding interrupted: ${it.message}")
             broken = true
             null
         }
@@ -603,7 +603,7 @@ class SnapcastFlacDecoder private constructor(
             // Nessun posto libero: il decodificatore e' indietro. Si scarta
             // questo blocco, perche' metterlo in coda vorrebbe dire far
             // crescere un ritardo che poi non rientra.
-            SnapLog.d("[Snapcast/flac] decodificatore occupato: blocco scartato")
+            SnapLog.d("[Snapcast/flac] decoder busy: block dropped")
         }
 
         var out: java.io.ByteArrayOutputStream? = null
@@ -624,7 +624,7 @@ class SnapcastFlacDecoder private constructor(
                 continue
             }
             if (outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                SnapLog.d("[Snapcast/flac] formato di uscita: ${codec.outputFormat}")
+                SnapLog.d("[Snapcast/flac] output format: ${codec.outputFormat}")
                 continue
             }
             break
@@ -644,7 +644,7 @@ class SnapcastFlacDecoder private constructor(
 
         fun create(header: ByteArray): SnapcastFlacDecoder? {
             val info = readStreamInfo(header) ?: run {
-                SnapLog.d("[Snapcast/flac] intestazione non leggibile (${header.size}B)")
+                SnapLog.d("[Snapcast/flac] header not readable (${header.size}B)")
                 return null
             }
             val (rate, channels) = info
@@ -658,10 +658,10 @@ class SnapcastFlacDecoder private constructor(
                 val mc = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_AUDIO_FLAC)
                 mc.configure(fmt, null, null, 0)
                 mc.start()
-                SnapLog.d("[Snapcast/flac] aperto: $rate Hz, $channels ch")
+                SnapLog.d("[Snapcast/flac] open: $rate Hz, $channels ch")
                 SnapcastFlacDecoder(rate, channels, mc)
             }.getOrElse {
-                SnapLog.d("[Snapcast/flac] MediaCodec non parte: ${it.message}")
+                SnapLog.d("[Snapcast/flac] MediaCodec does not start: ${it.message}")
                 null
             }
         }
@@ -684,7 +684,7 @@ class SnapcastFlacDecoder private constructor(
                     ((h[20].toInt() and 0xFF) shr 4)
             val channels = ((h[20].toInt() shr 1) and 0x07) + 1
             if (rate !in 8_000..192_000 || channels !in 1..2) {
-                SnapLog.d("[Snapcast/flac] STREAMINFO fuori scala: $rate Hz, $channels ch")
+                SnapLog.d("[Snapcast/flac] STREAMINFO out of range: $rate Hz, $channels ch")
                 return null
             }
             return rate to channels

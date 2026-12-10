@@ -218,6 +218,9 @@ data class Tone(val container: Color, val onContainer: Color, val accent: Color)
 /** The colour families. Primary, Tertiary, Red and Neutral follow the theme; the others keep their hue. */
 enum class Hue { Primary, Tertiary, Amber, Violet, Green, Pink, Red, Orange, Neutral, Teal }
 
+/** True while the app is in black and white: toneOf gives greys only. */
+val LocalMonochrome = androidx.compose.runtime.compositionLocalOf { false }
+
 /**
  * The colours of a family in the current theme. The fixed hues lean a tenth
  * of the way towards the primary colour, so they sit well with the wallpaper
@@ -226,6 +229,16 @@ enum class Hue { Primary, Tertiary, Amber, Violet, Green, Pink, Red, Orange, Neu
 @Composable
 fun toneOf(hue: Hue): Tone {
     val scheme = MaterialTheme.colorScheme
+    // Black and white: the families are the theme's greys, red stays for errors.
+    if (LocalMonochrome.current) {
+        return when (hue) {
+            Hue.Red -> Tone(scheme.errorContainer, scheme.onErrorContainer, scheme.error)
+            Hue.Neutral -> Tone(scheme.surfaceContainerHighest, scheme.onSurface, scheme.outline)
+            Hue.Green, Hue.Teal -> Tone(scheme.secondaryContainer, scheme.onSecondaryContainer, scheme.secondary)
+            Hue.Amber, Hue.Orange, Hue.Tertiary -> Tone(scheme.tertiaryContainer, scheme.onTertiaryContainer, scheme.tertiary)
+            else -> Tone(scheme.primaryContainer, scheme.onPrimaryContainer, scheme.primary)
+        }
+    }
     val dark = scheme.background.luminance() < 0.5f
     fun fixed(light: Tone, night: Tone): Tone {
         val base = if (dark) night else light

@@ -1,6 +1,5 @@
 package com.cuscus.wifiaudiostreaming
 
-import android.util.Log
 import java.net.DatagramPacket
 import java.net.Inet4Address
 import java.net.Inet6Address
@@ -57,8 +56,8 @@ object MulticastNet {
             runCatching {
                 socket.joinGroup(addr, iface)
                 joined++
-                Log.d("WFAS-MCAST", ("joined $group on ${iface.name}"))
-            }.onFailure { Log.d("WFAS-MCAST", ("join $group on ${iface.name} failed: ${it.message}")) }
+                AppLog.d("WFAS-MCAST", ("joined $group on ${iface.name}"))
+            }.onFailure { AppLog.d("WFAS-MCAST", ("join $group on ${iface.name} failed: ${it.message}")) }
         }
         if (joined == 0 && group is Inet4Address) {
             runCatching {
@@ -104,7 +103,7 @@ object MulticastNet {
                     socket.send(DatagramPacket(payload, payload.size, group, port))
                     sent++
                 }.onFailure {
-                    Log.d("WFAS-MCAST", ("send $group on ${iface.name} failed: ${it.message}"))
+                    AppLog.d("WFAS-MCAST", ("send $group on ${iface.name} failed: ${it.message}"))
                 }
             }
         }

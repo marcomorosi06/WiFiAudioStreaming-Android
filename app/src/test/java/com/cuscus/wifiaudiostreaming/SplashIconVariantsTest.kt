@@ -22,8 +22,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The splash icon in the app's colours must stay the same animation as the
- * one in the wallpaper colours: only the two colour references may differ.
+ * The splash icons in the app's colours and in black and white must stay the
+ * same animation as the one in the wallpaper colours: only the two colour
+ * references may differ.
  * Gradle runs unit tests from the module folder, so the paths are relative
  * to app/.
  */
@@ -33,6 +34,19 @@ class SplashIconVariantsTest {
         val text = File("src/main/res/drawable-v31/$name").readText()
         // Drop the XML declaration and the leading comment, keep the drawable.
         return text.substring(text.indexOf("<animated-vector"))
+    }
+
+    @Test
+    fun monoVariantDiffersOnlyInColours() {
+        val wallpaper = body("splash_icon_animated.xml")
+        val mono = body("splash_icon_animated_mono.xml")
+        assertTrue(mono.contains("@color/splash_mono_accent"))
+        assertTrue(mono.contains("@color/splash_mono_icon_bg"))
+        assertEquals(
+            wallpaper,
+            mono.replace("@color/splash_mono_icon_bg", "@color/splash_icon_bg")
+                .replace("@color/splash_mono_accent", "@color/splash_accent")
+        )
     }
 
     @Test

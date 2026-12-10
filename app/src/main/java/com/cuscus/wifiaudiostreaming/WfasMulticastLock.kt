@@ -34,7 +34,6 @@ package com.cuscus.wifiaudiostreaming
 
 import android.content.Context
 import android.net.wifi.WifiManager
-import android.util.Log
 
 object WfasMulticastLock {
 
@@ -55,7 +54,7 @@ object WfasMulticastLock {
             }
             holders += owner
             val held = runCatching { lock?.takeIf { !it.isHeld }?.acquire() }.isSuccess
-            if (held) Log.d(TAG, "preso da $owner (in tutto: ${holders.size})")
+            if (held) AppLog.d(TAG, "taken by $owner (holders: ${holders.size})")
         }
     }
 
@@ -64,7 +63,7 @@ object WfasMulticastLock {
             holders -= owner
             if (holders.isNotEmpty()) return
             runCatching { lock?.takeIf { it.isHeld }?.release() }
-            Log.d(TAG, "mollato: nessuno lo tiene piu'")
+            AppLog.d(TAG, "released: no holder left")
         }
     }
 }

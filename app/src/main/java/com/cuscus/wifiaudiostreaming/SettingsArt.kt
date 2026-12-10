@@ -428,20 +428,18 @@ private fun ProtocolsHero(settings: AppSettings) {
 /**
  * A small screen of the app as it looks with these settings: the colours in
  * use as three swatches (they change at once with the wallpaper colours),
- * black with outlines when the outlined blackout is on, a mark that bounces
- * on the spatial spring or glides with calm motion, the spectrum at its foot
+ * black with outlines when the outlined blackout is on, a still mark that
+ * changes shape once when calm motion is switched, the spectrum at its foot
  * while it is on (bars or a wave, as chosen). Under it the sounds and the
  * vibration, each on or off; the vibration shakes while it is on.
  */
 @Composable
 private fun AppearanceHero(settings: AppSettings) {
     val scheme = MaterialTheme.colorScheme
-    val wallpaper = settings.dynamicColor && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+    val wallpaper = settings.dynamicColor && !settings.monochrome && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
     val calm = settings.calmMotion || LocalSystemCalmMotion.current
     val outlined = settings.blackoutOutlinedUi
     val screenBack by animateColorAsState(if (outlined) Color.Black else scheme.surface, Motion.defaultEffects(), label = "previewBack")
-    val beat = rememberBeat(1_200L, steps = 2)
-    val hop by animateDpAsState(if (beat == 1) (-10).dp else 0.dp, if (calm) Motion.slowEffects() else Motion.fastSpatial(), label = "previewHop")
 
     Column(
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -470,7 +468,6 @@ private fun AppearanceHero(settings: AppSettings) {
                 morphed = !calm,
                 color = if (outlined) Color.Transparent else scheme.primaryContainer,
                 modifier = Modifier
-                    .graphicsLayer { translationY = hop.toPx() }
                     .size(40.dp)
                     .then(if (outlined) Modifier.border(2.dp, scheme.primary, RoundedCornerShape(50)) else Modifier),
             ) {
@@ -480,7 +477,11 @@ private fun AppearanceHero(settings: AppSettings) {
         // What the screen shows, said under it in plain words.
         Text(
             buildList {
-                add(stringResource(if (wallpaper) R.string.settings_summary_colours_wallpaper else R.string.settings_summary_colours_app))
+                add(stringResource(when {
+                    settings.monochrome -> R.string.settings_item_monochrome_title
+                    wallpaper -> R.string.settings_summary_colours_wallpaper
+                    else -> R.string.settings_summary_colours_app
+                }))
                 if (calm) add(stringResource(R.string.settings_summary_calm))
             }.joinToString(", "),
             style = MaterialTheme.typography.bodyMedium,
