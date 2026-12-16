@@ -117,16 +117,22 @@ private fun PairsWidgetContent(
     stop: android.graphics.Bitmap,
     headphones: android.graphics.Bitmap,
 ) {
-    val prefs = context.getSharedPreferences("TileState", Context.MODE_PRIVATE)
-    val listening = prefs.getBoolean("is_streaming", false) && !prefs.getBoolean("is_server", false)
-    val playing = snap.playing?.takeIf { listening && snap.v3On }
+    // The session comes from the engine (V3Access.setClient), checked to be
+    // of this process: not from the "streaming" flag of the home screen,
+    // which is set as soon as the client starts searching and can outlive
+    // the process that set it.
+    // [playing]: the server the client is busy with (a tap stops it);
+    // [receiving]: connected and the audio arriving, the only case told as
+    // "Listening to".
+    val playing = snap.playing?.takeIf { snap.v3On }
+    val receiving = playing != null && snap.receiving
     val last = snap.last
     val colors = GlanceTheme.colors
 
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
-            .background(if (playing != null) colors.primaryContainer else colors.widgetBackground)
+            .background(if (receiving) colors.primaryContainer else colors.widgetBackground)
             .cornerRadius(32.dp)
             .padding(16.dp),
     ) {
@@ -136,18 +142,19 @@ private fun PairsWidgetContent(
             ) {
                 Text(
                     context.getString(R.string.v3_widget_title),
-                    style = TextStyle(color = if (playing != null) colors.onPrimaryContainer else colors.onSurface, fontSize = 20.sp, fontWeight = FontWeight.Bold),
+                    style = TextStyle(color = if (receiving) colors.onPrimaryContainer else colors.onSurface, fontSize = 20.sp, fontWeight = FontWeight.Bold),
                     maxLines = 1,
                 )
                 Text(
                     when {
                         !snap.v3On -> context.getString(R.string.v3_access_off)
-                        playing != null -> context.getString(R.string.v3_widget_playing, playing.shown)
+                        playing != null && receiving -> context.getString(R.string.v3_widget_playing, playing.shown)
+                        playing != null -> context.getString(R.string.v3_widget_connecting, playing.shown)
                         snap.pairs.isEmpty() -> context.getString(R.string.v3_tile_none)
                         last != null -> context.getString(R.string.v3_widget_last, last.shown)
                         else -> context.getString(R.string.v3_tile_choose)
                     },
-                    style = TextStyle(color = if (playing != null) colors.onPrimaryContainer else colors.onSurfaceVariant, fontSize = 13.sp),
+                    style = TextStyle(color = if (receiving) colors.onPrimaryContainer else colors.onSurfaceVariant, fontSize = 13.sp),
                     maxLines = 2,
                 )
             }
@@ -177,7 +184,7 @@ private fun PairsWidgetContent(
             LazyColumn(modifier = GlanceModifier.fillMaxWidth()) {
                 items(snap.pairs, itemId = { it.slot.toLong() }) { pair ->
                     Column {
-                        PairRow(context, pair, on = playing?.slot == pair.slot, headphones = headphones)
+                        PairRow(context, pair, on = playing?.slot == pair.slot, receiving = receiving, headphones = headphones)
                         Spacer(GlanceModifier.height(4.dp))
                     }
                 }
@@ -186,10 +193,16 @@ private fun PairsWidgetContent(
     }
 }
 
-/** One paired server: its badge, its name, what a tap does; the one playing in the primary colours. */
+/**
+ * One paired server: its badge, its name, what a tap does; the one the
+ * client is busy with in the primary colours, told "Connecting" until the
+ * audio arrives ([receiving]).
+ */
 @Composable
-private fun PairRow(context: Context, pair: V3Access.SavedPair, on: Boolean, headphones: android.graphics.Bitmap) {
+private fun PairRow(context: Context, pair: V3Access.SavedPair, on: Boolean, receiving: Boolean, headphones: android.graphics.Bitmap) {
     val colors = GlanceTheme.colors
+    // In the primary colours only while the audio arrives.
+    val lit = on && receiving
     val badge = V3Access.pairGlyph(context, pair.name, 40f, Color.White, cutOut = false)
     val action = when {
         on -> V3Access.stopIntent(context)
@@ -198,8 +211,8 @@ private fun PairRow(context: Context, pair: V3Access.SavedPair, on: Boolean, hea
     Row(
         modifier = GlanceModifier
             .fillMaxWidth()
-            .background(if (on) colors.primary else colors.secondaryContainer)
-            .cornerRadius(if (on) 28.dp else 16.dp)
+            .background(if (lit) colors.primary else colors.secondaryContainer)
+            .cornerRadius(if (lit) 28.dp else 16.dp)
             .clickable(actionStartActivity(action))
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -209,31 +222,32 @@ private fun PairRow(context: Context, pair: V3Access.SavedPair, on: Boolean, hea
                 provider = ImageProvider(badge),
                 contentDescription = null,
                 modifier = GlanceModifier.size(40.dp),
-                colorFilter = ColorFilter.tint(if (on) colors.onPrimary else colors.primary),
+                colorFilter = ColorFilter.tint(if (lit) colors.onPrimary else colors.primary),
             )
             Image(
                 provider = ImageProvider(headphones),
                 contentDescription = null,
                 modifier = GlanceModifier.size(18.dp),
-                colorFilter = ColorFilter.tint(if (on) colors.primary else colors.onPrimary),
+                colorFilter = ColorFilter.tint(if (lit) colors.primary else colors.onPrimary),
             )
         }
         Spacer(GlanceModifier.width(12.dp))
         Column(modifier = GlanceModifier.defaultWeight()) {
             Text(
                 pair.shown,
-                style = TextStyle(color = if (on) colors.onPrimary else colors.onSecondaryContainer, fontSize = 15.sp, fontWeight = FontWeight.Bold),
+                style = TextStyle(color = if (lit) colors.onPrimary else colors.onSecondaryContainer, fontSize = 15.sp, fontWeight = FontWeight.Bold),
                 maxLines = 1,
             )
             Text(
                 context.getString(
                     when {
-                        on -> R.string.v3_widget_tap_stop
+                        on && receiving -> R.string.v3_widget_tap_stop
+                        on -> R.string.notif_connecting
                         pair.suspect -> R.string.v3_tile_suspect
                         else -> R.string.v3_tile_tap
                     }
                 ),
-                style = TextStyle(color = if (on) colors.onPrimary else colors.onSecondaryContainer, fontSize = 12.sp),
+                style = TextStyle(color = if (lit) colors.onPrimary else colors.onSecondaryContainer, fontSize = 12.sp),
                 maxLines = 1,
             )
         }

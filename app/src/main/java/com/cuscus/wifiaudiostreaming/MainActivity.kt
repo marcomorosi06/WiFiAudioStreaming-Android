@@ -865,7 +865,6 @@ class MainActivity : ComponentActivity() {
         // snapshot (V3Access): it follows the engine's pairings once they have
         // been read, the protocol, the server used last and the one playing.
         val accessPairs by Wfas3Android.pairs.collectAsStateWithLifecycle()
-        val accessClient by Wfas3Android.clientState.collectAsStateWithLifecycle()
         var accessPairsRead by remember { mutableStateOf(false) }
         LaunchedEffect(v3On) {
             accessPairsRead = false
@@ -877,20 +876,14 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        val playingPair = when (val c = accessClient) {
-            is com.cuscus.wifiaudiostreaming.wfas3.Wfas3ClientState.Searching -> c.pair
-            is com.cuscus.wifiaudiostreaming.wfas3.Wfas3ClientState.Connecting -> c.pair
-            is com.cuscus.wifiaudiostreaming.wfas3.Wfas3ClientState.Connected -> c.pair
-            is com.cuscus.wifiaudiostreaming.wfas3.Wfas3ClientState.Waiting -> c.pair
-            else -> -1
-        }
-        LaunchedEffect(accessPairs, accessPairsRead, v3On, currentSettings.v3LastPair, playingPair, currentSettings.dynamicColor, currentSettings.monochrome) {
+        // The client session reaches them from the engine itself
+        // (Wfas3Android.watchClient), also while this screen is gone.
+        LaunchedEffect(accessPairs, accessPairsRead, v3On, currentSettings.v3LastPair, currentSettings.dynamicColor, currentSettings.monochrome) {
             V3Access.sync(
                 context,
                 pairs = if (accessPairsRead) accessPairs else null,
                 v3On = v3On,
                 lastPair = currentSettings.v3LastPair,
-                playingPair = playingPair,
                 dynamicColor = currentSettings.dynamicColor,
                 monochrome = currentSettings.monochrome,
             )

@@ -51,7 +51,9 @@ import com.cuscus.wifiaudiostreaming.wfas3.Wfas3ServerSettings
 import com.cuscus.wifiaudiostreaming.wfas3.Wfas3Store
 import com.cuscus.wifiaudiostreaming.wfas3.Wfas3WindowCode
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
@@ -932,8 +934,38 @@ object Wfas3Android : Wfas3Listener {
         }
     }
 
+    private val clientWatched = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /**
+     * Has the tiles and the widget follow the client session from here, the
+     * engine's own state, and not from the app's screen: they keep up with it
+     * also while the app is closed. Only Connected counts as receiving;
+     * searching, connecting and waiting (a server gone quiet) do not.
+     * Started once per process; every later change of [clientState] (Idle
+     * set by a shutdown included) reaches them.
+     */
+    private fun watchClient(context: Context) {
+        if (!clientWatched.compareAndSet(false, true)) return
+        val c = context.applicationContext
+        saveScope.launch {
+            clientState
+                .map { s ->
+                    when (s) {
+                        is Wfas3ClientState.Connected -> s.pair to true
+                        is Wfas3ClientState.Searching -> s.pair to false
+                        is Wfas3ClientState.Connecting -> s.pair to false
+                        is Wfas3ClientState.Waiting -> s.pair to false
+                        else -> -1 to false
+                    }
+                }
+                .distinctUntilChanged()
+                .collect { (pair, receiving) -> runCatching { V3Access.setClient(c, pair, receiving) } }
+        }
+    }
+
     fun connect(context: Context, app: AppSettings, pair: Int, at: Wfas3Addr?, sendMic: Boolean): Boolean {
         val e = ensure(context, app) ?: return false
+        watchClient(context)
         synchronized(lock) {
             server?.stop(); server = null; peers.value = emptyList()
             val c = client ?: Wfas3Client(e) { rate, ch -> Wfas3TrackOutput.open(rate, ch) }.also {

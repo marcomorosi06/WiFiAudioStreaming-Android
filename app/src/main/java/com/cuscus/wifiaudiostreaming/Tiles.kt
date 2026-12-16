@@ -199,7 +199,12 @@ abstract class PairTileService(private val index: Int) : V3TileService() {
             pair == null -> show(Tile.STATE_UNAVAILABLE, fallback, getString(R.string.v3_tile_none))
             pair.suspect -> show(Tile.STATE_UNAVAILABLE, pair.shown, getString(R.string.v3_tile_suspect), glyph(pair))
             snap.playingPair == pair.slot && playingAsClient() ->
-                show(Tile.STATE_ACTIVE, pair.shown, getString(R.string.widget_status_connected), glyph(pair))
+                show(
+                    Tile.STATE_ACTIVE, pair.shown,
+                    // Connected only while the audio arrives; until then it is searching.
+                    getString(if (snap.receiving) R.string.widget_status_connected else R.string.notif_connecting),
+                    glyph(pair),
+                )
             else -> show(Tile.STATE_INACTIVE, pair.shown, getString(R.string.v3_tile_tap), glyph(pair))
         }
     }

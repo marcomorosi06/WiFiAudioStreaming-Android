@@ -1197,6 +1197,7 @@
     <string name="v3_widget_title">Server abbinati</string>
     <string name="v3_widget_description">Ascolta un server abbinato con un tocco (WFAS v3).</string>
     <string name="v3_widget_playing">In ascolto: %1$s</string>
+    <string name="v3_widget_connecting">Connessione a %1$s\u2026</string>
     <string name="v3_widget_last">Ultimo: %1$s</string>
     <string name="v3_widget_tap_stop">Tocca per fermare</string>
     <string name="v3_widget_server_line">WFAS v3, %1$d abbinati</string>

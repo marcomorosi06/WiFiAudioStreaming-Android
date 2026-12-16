@@ -6,6 +6,21 @@ the versions before 2.0.0 are on the GitHub releases page and in the app
 (What's new); the notes shown by app stores are in
 `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`.
 
+## Unreleased
+
+### The app
+
+- The WFAS v3 widget on the home screen ("Paired servers") and the tiles
+  of paired servers no longer say "Listening to" a server while nothing
+  arrives from it. They took it from the app's screen and from the
+  "streaming" flag, which is set as soon as the client starts searching,
+  stayed set while a server gone quiet was waited for, and outlived a
+  process that was killed. Now the engine itself tells them the session
+  (V3Access.setClient), also while the app is closed: "Listening to" only
+  while connected, "Connecting to" while searching or waiting (a tap still
+  stops it), and a session left by a process that is gone is not shown.
+  The protocol is unchanged.
+
 ## 2.0.0 - 2026-12-07
 
 2.0.0 because WFAS v3, the new default, does not talk to 1.x: a phone with

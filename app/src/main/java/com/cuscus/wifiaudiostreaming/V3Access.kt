@@ -74,6 +74,8 @@ object V3Access {
     private const val KEY_V3_ON = "v3_on"
     private const val KEY_LAST = "last_pair"
     private const val KEY_PLAYING = "playing_pair"
+    private const val KEY_RECEIVING = "receiving"
+    private const val KEY_CLIENT_RUN = "client_run"
     private const val KEY_DYNAMIC = "dynamic_color"
     private const val KEY_MONO = "monochrome"
     private const val KEY_TILE = "tile_"
@@ -94,12 +96,26 @@ object V3Access {
         fun sameAs(slot: Int, name: String): Boolean = this.slot == slot && this.name.trim() == name.trim()
     }
 
-    /** What the app left for them: the pairings, whether v3 is the protocol, the server used last and the one playing. */
+    /**
+     * Names this process. The client session is saved with it, so a session
+     * left behind by a process that is gone (killed, crashed, updated) is not
+     * taken for a live one: its pair is not shown as playing.
+     */
+    private val CLIENT_RUN: String = java.util.UUID.randomUUID().toString()
+
+    /**
+     * What the app left for them: the pairings, whether v3 is the protocol,
+     * the server used last and the one of the client session. [playingPair]
+     * is the server the client is busy with (searching, connecting, waiting
+     * or connected: a tap on it stops it); [receiving] is true only while the
+     * session is connected and the audio is arriving.
+     */
     data class Snapshot(
         val pairs: List<SavedPair>,
         val v3On: Boolean,
         val lastPair: Int,
         val playingPair: Int,
+        val receiving: Boolean,
         val dynamicColor: Boolean,
         val monochrome: Boolean,
     ) {
@@ -118,11 +134,16 @@ object V3Access {
                 SavedPair(o.getInt("slot"), o.getString("name"), o.optBoolean("suspect", false))
             }
         }.getOrDefault(emptyList())
+        val v3On = p.getBoolean(KEY_V3_ON, false)
+        // Only a session of this process is live.
+        val live = v3On && p.getString(KEY_CLIENT_RUN, null) == CLIENT_RUN
+        val playingPair = if (live) p.getInt(KEY_PLAYING, -1) else -1
         return Snapshot(
             pairs = pairs,
-            v3On = p.getBoolean(KEY_V3_ON, false),
+            v3On = v3On,
             lastPair = p.getInt(KEY_LAST, -1),
-            playingPair = p.getInt(KEY_PLAYING, -1),
+            playingPair = playingPair,
+            receiving = playingPair >= 0 && p.getBoolean(KEY_RECEIVING, false),
             dynamicColor = p.getBoolean(KEY_DYNAMIC, true),
             monochrome = p.getBoolean(KEY_MONO, false),
         )
@@ -130,16 +151,17 @@ object V3Access {
 
     /**
      * Called by the app when the pairings (read from the engine), the
-     * protocol, the server used last, the session or the colours change.
+     * protocol, the server used last or the colours change.
      * [pairs] null leaves the saved pairings as they are: the engine has not
-     * been read yet, and an empty list would wipe them.
+     * been read yet, and an empty list would wipe them. The client session is
+     * not saved here but by [setClient], from the engine's own state, so it
+     * follows the session also while the app is closed.
      */
     suspend fun sync(
         context: Context,
         pairs: List<Wfas3PairInfo>?,
         v3On: Boolean,
         lastPair: Int,
-        playingPair: Int,
         dynamicColor: Boolean,
         monochrome: Boolean,
     ) {
@@ -148,16 +170,37 @@ object V3Access {
         val saved = pairs?.filterNot { it.guest }?.map { SavedPair(it.slot, it.name, it.suspect) } ?: before.pairs
         val array = JSONArray()
         saved.forEach { array.put(JSONObject().put("slot", it.slot).put("name", it.name).put("suspect", it.suspect)) }
-        prefs(app).edit()
+        val edit = prefs(app).edit()
             .putString(KEY_PAIRS, array.toString())
             .putBoolean(KEY_V3_ON, v3On)
             .putInt(KEY_LAST, lastPair)
-            .putInt(KEY_PLAYING, if (v3On) playingPair else -1)
             .putBoolean(KEY_DYNAMIC, dynamicColor)
             .putBoolean(KEY_MONO, monochrome)
-            .apply()
+        if (!v3On) edit.putInt(KEY_PLAYING, -1).putBoolean(KEY_RECEIVING, false)
+        edit.apply()
         val now = read(app)
         if (now.pairs != before.pairs || now.v3On != before.v3On) updateShortcuts(app, now)
+        refresh(app)
+    }
+
+    /**
+     * Called by the engine (Wfas3Android) on every change of the client
+     * session: [pair] is the server it is busy with, -1 when idle or
+     * stopped; [receiving] is true only while connected. Saved with the
+     * name of this process, and the tiles and the widget are refreshed only
+     * when something they show changed.
+     */
+    suspend fun setClient(context: Context, pair: Int, receiving: Boolean) {
+        val app = context.applicationContext
+        val before = read(app)
+        val rx = pair >= 0 && receiving
+        if (before.playingPair == pair && before.receiving == rx &&
+            prefs(app).getString(KEY_CLIENT_RUN, null) == CLIENT_RUN) return
+        prefs(app).edit()
+            .putInt(KEY_PLAYING, pair)
+            .putBoolean(KEY_RECEIVING, rx)
+            .putString(KEY_CLIENT_RUN, CLIENT_RUN)
+            .apply()
         refresh(app)
     }
 
