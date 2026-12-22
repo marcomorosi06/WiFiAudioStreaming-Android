@@ -66,6 +66,22 @@ the versions before 2.0.0 are on the GitHub releases page and in the app
   - The list of network interfaces also shows those with IPv6 only.
   - WFAS_PROTOCOL.md describes the IPv6 group, in use since 1.2. The
     packets and the protocol version are unchanged.
+- The stream resumes by itself after the network drops, for instance when a
+  phone hotspot loses the computer (desktop issue #21), the same in both apps:
+  - WFAS v2: the receiving side waits up to 10 minutes instead of
+    disconnecting after 3 seconds, and goes on with the same session, without
+    asking anything. Before, the server also stayed busy with the lost
+    device and refused it when it came back. A sending device that loses
+    its own network waits in the same way. After a loss, a session without
+    a key resumes only on the same network, and the microphone is held until
+    then. With several auto-connect addresses the wait is 30 seconds.
+  - WFAS v2 multicast: the groups are joined again after a drop.
+  - Discovery and auto-connect hear a network that comes up after they
+    started. Before, a list opened while the Wi-Fi was down stayed empty.
+  - WFAS v3 already did this. Now it also finds a server that comes back with
+    another address when it was reached by its address, as
+    auto-connect does.
+  - The messages and the versions of the protocols are unchanged.
 
 ## 2.0.0 - 2026-12-07
 

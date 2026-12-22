@@ -30,6 +30,11 @@ object MulticastNet {
         return out.toList()
     }
 
+    /** Where the groups can be joined now: when it changes, a socket has to join again. */
+    fun joinSignature(): Set<String> = runCatching {
+        joinCandidates().flatMap { i -> i.inetAddresses.toList().map { "${i.name}/${it.hostAddress}" } }.toSet()
+    }.getOrDefault(emptySet())
+
     fun sendCandidates(preferred: NetworkInterface?): List<NetworkInterface> {
         val out = LinkedHashSet<NetworkInterface>()
         UsbLink.activeInterface()?.let { out.add(it) }

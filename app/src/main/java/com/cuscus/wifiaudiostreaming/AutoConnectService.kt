@@ -163,9 +163,16 @@ class AutoConnectService : Service() {
                     val buffer = ByteArray(1024)
                     val packet = DatagramPacket(buffer, buffer.size)
                     val localIp = NetworkManager.getLocalIpAddress(applicationContext)
+                    val joinedOn = MulticastNet.joinSignature()
+                    var lookedAt = System.currentTimeMillis()
 
                     while (isActive && !NetworkManager.isStreamingCurrent.value && !isConnecting) {
                         try {
+                            // A network that came up after the groups were joined.
+                            if (System.currentTimeMillis() - lookedAt > 5000L) {
+                                lookedAt = System.currentTimeMillis()
+                                if (MulticastNet.joinSignature() != joinedOn) break
+                            }
                             socket.receive(packet)
                             val message = String(packet.data, 0, packet.length).trim()
                             val remoteIp = packet.address.hostAddress
@@ -269,6 +276,10 @@ class AutoConnectService : Service() {
                         ?.let { SecretStore.get(applicationContext).getAutoConnectKey(it) }
                     NetworkManager.clientPresharedKey = resolvedKey.orEmpty()
                     NetworkManager.clientKeyFromInvite = false
+                    // With other servers in the list, a lost one is not waited for long.
+                    NetworkManager.clientRecoveryWindowMs =
+                        if (AutoConnectEntry.parseList(prefs.autoConnectList).count { it.ip.isNotBlank() && it.enabled } > 1)
+                            LinkRecovery.SHORT_WINDOW_MS else LinkRecovery.WINDOW_MS
 
                     try {
                         AppLog.d("AutoConnect", "Starting the client service for ${targetServer.ip}")

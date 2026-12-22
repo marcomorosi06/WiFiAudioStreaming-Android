@@ -506,6 +506,7 @@ object NetworkManager {
     }
 
     private const val SILENT_PEER_TIMEOUT_MS = 6000L
+    private const val OWED_BYE_TRIES = 10
 
     fun clearProtocolMismatch() { protocolMismatch.value = null }
 
@@ -1143,11 +1144,24 @@ object NetworkManager {
 
                         val buffer = ByteArray(1024)
                         val packet = DatagramPacket(buffer, buffer.size)
+                        // The groups are joined on the interfaces that are up now: a
+                        // network that comes up later needs the socket opened again.
+                        var lookedAt = System.currentTimeMillis()
+                        var heardAt = lookedAt
 
                         while (isActive) {
                             try {
+                                val now = System.currentTimeMillis()
+                                if (now - lookedAt > 5000L) {
+                                    lookedAt = now
+                                    if (now - heardAt > LinkRecovery.DISCOVERY_SILENCE_MS || getAllLocalIpAddresses() != localIps) {
+                                        AppLog.d(TAG, "[DISCOVERY] network changed or silent: joining the groups again")
+                                        break
+                                    }
+                                }
                                 packet.length = buffer.size
                                 socket.receive(packet)
+                                heardAt = System.currentTimeMillis()
                                 val remoteIp = packet.address.hostAddress
                                 val message = String(packet.data, 0, packet.length).trim()
 
@@ -1404,6 +1418,7 @@ object NetworkManager {
             var seq = 0
             var lastMutedSent = false
             fun sendMicPacket(silence: Boolean, src: ByteArray?, off: Int, len: Int) {
+                if (micPaused) return
                 val md = micSendDir
                 if (md != null) {
                     val payload = if (!silence && src != null && len > 0) src.copyOfRange(off, off + len) else ByteArray(0)
@@ -2219,11 +2234,25 @@ object NetworkManager {
                             )
                         }
 
+                        // While this phone has no network the session is kept, as the audio
+                        // sender does: the client waits for it (LinkRecovery).
+                        val homeAddress = LinkRecovery.localAddressTowards(peerHost)
                         val pingJob = launch {
                             var failures = 0
+                            var downSince = 0L
                             var pingCount = 0L
                             while (isActive && clientAlive.get()) {
                                 delay(1000)
+                                // Back with another address: maybe another network, where the
+                                // address of the client is somebody else's.
+                                if (downSince != 0L) {
+                                    val now = LinkRecovery.localAddressTowards(peerHost)
+                                    if (now != null && now != homeAddress) {
+                                        AppLog.w(TAG, "[SERVER][UNICAST] back on another address, session closed")
+                                        clientAlive.set(false)
+                                        break
+                                    }
+                                }
                                 try {
                                     sendSocket.send(Datagram(buildPacket { writeText("PING") }, clientAddress))
                                     pingCount++
@@ -2231,10 +2260,14 @@ object NetworkManager {
                                         AppLog.d(TAG, "[SERVER][UNICAST] PING #$pingCount sent to $clientAddress failures=$failures")
                                     }
                                     failures = 0
+                                    downSince = 0L
+                                } catch (e: CancellationException) {
+                                    throw e
                                 } catch (e: Exception) {
                                     failures++
-                                    AppLog.w(TAG, "[SERVER][UNICAST] PING failed ($failures/3): ${e.message}")
-                                    if (failures >= 3) { clientAlive.set(false) }
+                                    if (downSince == 0L) downSince = System.currentTimeMillis()
+                                    if (failures <= 3) AppLog.w(TAG, "[SERVER][UNICAST] PING failed ($failures): ${e.message}")
+                                    if (System.currentTimeMillis() - downSince >= LinkRecovery.WINDOW_MS) clientAlive.set(false)
                                 }
                             }
                         }
@@ -2375,7 +2408,79 @@ object NetworkManager {
         connectionSoundEnabled: Boolean = true,
         disconnectionSoundEnabled: Boolean = true,
         onServerDisconnected: (() -> Unit)? = null
+    ) = startClient(
+        context, serverInfo, sampleRate, channelConfig, bufferSize, sendMicrophone, micPort, networkInterfaceName,
+        connectionSoundEnabled, disconnectionSoundEnabled, null, onServerDisconnected
+    )
+
+    /** The talk-back waits while the server is not heard (LinkRecovery). */
+    @Volatile private var micPaused = false
+
+    /** How long the next WFAS v2 session is waited for if it is lost. */
+    @Volatile var clientRecoveryWindowMs: Long = LinkRecovery.WINDOW_MS
+
+    /** A session taken up again with a server that had ended it: no question is asked. */
+    private class Renewal(val key: String, val until: Long)
+
+    // A session closed while the network was away: its CLIENT_BYE got lost, and
+    // the server keeps it, refusing everyone else. The BYE counts only from the
+    // same address and port, so it is sent again from there.
+    private class OwedBye(val ip: String, val port: Int, val localPort: Int)
+    @Volatile private var owedBye: OwedBye? = null
+    private var owedByeJob: Job? = null
+
+    private fun oweBye(ip: String, port: Int, localPort: Int) {
+        val owed = OwedBye(ip, port, localPort)
+        owedBye = owed
+        owedByeJob?.cancel()
+        owedByeJob = scope.launch {
+            val until = System.currentTimeMillis() + LinkRecovery.WINDOW_MS
+            var tries = 0
+            while (isActive && owedBye === owed && tries < OWED_BYE_TRIES && System.currentTimeMillis() < until) {
+                delay(LinkRecovery.PROBE_INTERVAL_MS)
+                val answered = runCatching {
+                    SelectorManager(Dispatchers.IO).use { selector ->
+                        aSocket(selector).udp().bind(InetSocketAddress(NetAddr.wildcardFor(ip), localPort)).use { s ->
+                            val to = InetSocketAddress(ip, port)
+                            s.send(Datagram(buildPacket { writeText("CLIENT_BYE") }, to))
+                            tries++
+                            s.send(Datagram(buildPacket { writeText("MODE_PROBE") }, to))
+                            withTimeoutOrNull(1500) {
+                                // The audio still on its way is skipped.
+                                while (true) {
+                                    val t = s.receive().packet.readText().trim()
+                                    if (t == "UNICAST" || t == NetworkSettings.BUSY_MESSAGE) break
+                                }
+                                true
+                            } == true
+                        }
+                    }
+                }.getOrDefault(false)
+                if (answered) break
+            }
+            if (owedBye === owed) owedBye = null
+            AppLog.d(TAG, "[CLIENT] closing of the lost session with $ip done, tries=$tries")
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startClient(
+        context: Context,
+        serverInfo: ServerInfo,
+        sampleRate: Int,
+        channelConfig: String,
+        bufferSize: Int,
+        sendMicrophone: Boolean,
+        micPort: Int,
+        networkInterfaceName: String,
+        connectionSoundEnabled: Boolean,
+        disconnectionSoundEnabled: Boolean,
+        renewal: Renewal?,
+        onServerDisconnected: (() -> Unit)?
     ) {
+        // The format of this device, for a session opened again.
+        val localSampleRate = sampleRate
+        val localChannelConfig = channelConfig
         // ── Formato di riproduzione ───────────────────────────────────────────
         // I byte li manda il server, quindi e' il suo formato a comandare: le
         // impostazioni locali valgono solo come fallback se il beacon non lo
@@ -2392,7 +2497,10 @@ object NetworkManager {
         }
 
         stopStreaming(context)
-        openStreamGeneration()
+        val generation = openStreamGeneration()
+        val recoveryWindowMs = clientRecoveryWindowMs
+        clientRecoveryWindowMs = LinkRecovery.WINDOW_MS
+        micPaused = false
         isServerStreaming = false
         activePeerIp = serverInfo.ip
         isStreamingCurrent.value = true
@@ -2444,12 +2552,15 @@ object NetworkManager {
             val streamLocks = StreamingLocks(context, "Wfas2Client")
             var connectedSuccessfully = false
             var disconnectionSoundPlayed = false
+            // Set when the server ended the session during a loss: how to open it again.
+            var renew: Renewal? = null
             try {
                 streamLocks.hold()
                 applyIpFamily(context)
                 if (!serverInfo.isMulticast) {
                     var audioTrack: AudioTrack? = null
                     var socket: BoundDatagramSocket? = null
+                    var recovery: LinkRecovery? = null
                     try {
                         val selectorManager = SelectorManager(Dispatchers.IO)
                         val advSettings = SettingsDataStore(context).settingsFlow.first()
@@ -2518,23 +2629,44 @@ object NetworkManager {
                         )
 
                         connectionStatus.value = context.getString(R.string.status_contacting_server, serverInfo.ip)
-                        socket = aSocket(selectorManager).udp().bind(InetSocketAddress(NetAddr.wildcardFor(serverInfo.ip), 0)) { receiveBufferSize = 1 shl 20 }
+                        // A session still open on that server from before is closed from its own port.
+                        val owed = owedBye?.takeIf { it.ip == serverInfo.ip && it.port == serverInfo.port }
+                        if (owed != null) {
+                            owedBye = null
+                            owedByeJob?.cancelAndJoin()
+                            socket = runCatching {
+                                aSocket(selectorManager).udp().bind(InetSocketAddress(NetAddr.wildcardFor(serverInfo.ip), owed.localPort)) { receiveBufferSize = 1 shl 20 }
+                            }.getOrNull()
+                        }
+                        if (socket == null) {
+                            socket = aSocket(selectorManager).udp().bind(InetSocketAddress(NetAddr.wildcardFor(serverInfo.ip), 0)) { receiveBufferSize = 1 shl 20 }
+                        }
                         val sock = socket!!
                         val remoteAddress = InetSocketAddress(serverInfo.ip, serverInfo.port)
+                        if (owed != null) runCatching {
+                            sock.send(Datagram(buildPacket { writeText("CLIENT_BYE") }, remoteAddress))
+                        }
 
                         val cnonce = WfasAuth.nonceHex()
                         var helloMsg = "${clientHelloMessage()};cnonce=$cnonce"
                         var proved = false
                         var clientSnonce = ""
-                        var clientKey = clientPresharedKey
+                        var clientKey = renewal?.key ?: clientPresharedKey
                         var sessionEncrypted = false
-                        sock.send(Datagram(buildPacket { writeText(helloMsg) }, remoteAddress))
+                        runCatching { sock.send(Datagram(buildPacket { writeText(helloMsg) }, remoteAddress)) }
+                            .onFailure {
+                                // Still no network: the old session is still to be closed.
+                                if (owed != null) oweBye(owed.ip, owed.port, owed.localPort)
+                                if (renewal == null) throw it
+                            }
                         connectionStatus.value = context.getString(R.string.status_waiting_for_ack)
 
-                        var handshakeDeadline = System.currentTimeMillis() + 30000
+                        var handshakeDeadline = renewal?.until ?: (System.currentTimeMillis() + 30000)
                         var handshakeOk = false
 
                         suspend fun promptKeyAndRestart(wrong: Boolean): Boolean {
+                            // Nobody may be there while a lost session is taken up again.
+                            if (renewal != null) return false
                             val k = requestKeyFromUi(wrong) ?: return false
                             if (k.isBlank()) return false
                             clientKey = k
@@ -2550,7 +2682,7 @@ object NetworkManager {
                         var anyReplyReceived = false
                         val handshakeStartedAt = System.currentTimeMillis()
                         while (System.currentTimeMillis() < handshakeDeadline) {
-                            if (!anyReplyReceived &&
+                            if (!anyReplyReceived && renewal == null &&
                                 System.currentTimeMillis() - handshakeStartedAt >= SILENT_PEER_TIMEOUT_MS
                             ) {
                                 AppLog.w(TAG, "[CLIENT] no answer after ${SILENT_PEER_TIMEOUT_MS}ms, giving up")
@@ -2566,7 +2698,8 @@ object NetworkManager {
                             } catch (e: TimeoutCancellationException) {
                                 helloAttempts++
                                 helloWaitMs = (helloWaitMs * 2).coerceAtMost(2000L)
-                                socket.send(Datagram(buildPacket { writeText(helloMsg) }, remoteAddress))
+                                // The network may go away right now: the time limit decides.
+                                runCatching { sock.send(Datagram(buildPacket { writeText(helloMsg) }, remoteAddress)) }
                                 AppLog.d(TAG, "[CLIENT] no answer, resend #$helloAttempts, next wait ${helloWaitMs}ms")
                                 continue
                             }
@@ -2600,6 +2733,10 @@ object NetworkManager {
                                     connectionStatus.value = context.getString(R.string.status_awaiting_approval)
                                 }
                                 ackMsg.startsWith(NetworkSettings.AUTH_REQUIRED_PREFIX) -> {
+                                    if (clientKey.isEmpty() && renewal != null) {
+                                        connectionStatus.value = context.getString(R.string.status_unauthorized)
+                                        return@launch
+                                    }
                                     if (clientKey.isEmpty()) {
                                         val k = requestKeyFromUi(false)
                                         if (k.isNullOrBlank()) {
@@ -2641,6 +2778,10 @@ object NetworkManager {
                             }
                             if (handshakeOk) break
                         }
+                        if (!handshakeOk && renewal != null) {
+                            connectionStatus.value = context.getString(R.string.status_server_disconnected)
+                            return@launch
+                        }
                         if (!handshakeOk) {
                             throw Exception(context.getString(R.string.status_handshake_failed_unexpected_response, "timeout"))
                         }
@@ -2658,8 +2799,9 @@ object NetworkManager {
                         if (connectionSoundEnabled) playConnectionSound(context)
                         connectedSuccessfully = true
 
-                        var lastPingReceived = System.currentTimeMillis()
-                        val pingTimeoutMs = 3000L
+                        val link = LinkRecovery(System.currentTimeMillis(), recoveryWindowMs)
+                        recovery = link
+                        val homeAddress = LinkRecovery.localAddressTowards(serverInfo.ip)
 
                         val MAGIC_0: Byte = 0x57
                         val MAGIC_1: Byte = 0x46
@@ -2674,10 +2816,23 @@ object NetworkManager {
                         val watchdogJob = launch {
                             while (isActive) {
                                 delay(1000)
-                                if (System.currentTimeMillis() - lastPingReceived > pingTimeoutMs) {
-                                    if (disconnectionSoundEnabled) { playDisconnectionSound(context); disconnectionSoundPlayed = true }
-                                    streamingJob?.cancel()
-                                    break
+                                when (link.tick(System.currentTimeMillis())) {
+                                    LinkRecovery.Step.NONE -> {}
+                                    LinkRecovery.Step.LOST -> {
+                                        AppLog.w(TAG, "[CLIENT] no PING: waiting for the network")
+                                        micPaused = true
+                                        connectionStatus.value = context.getString(R.string.status_link_lost_waiting)
+                                        if (disconnectionSoundEnabled) { playDisconnectionSound(context); disconnectionSoundPlayed = true }
+                                    }
+                                    LinkRecovery.Step.PROBE -> runCatching {
+                                        sock.send(Datagram(buildPacket { writeText("MODE_PROBE") }, remoteAddress))
+                                    }
+                                    LinkRecovery.Step.GIVE_UP -> {
+                                        AppLog.w(TAG, "[CLIENT] the server did not come back, disconnecting")
+                                        connectionStatus.value = context.getString(R.string.status_server_disconnected)
+                                        streamingJob?.cancel()
+                                        break
+                                    }
                                 }
                             }
                         }
@@ -2860,7 +3015,30 @@ object NetworkManager {
                                     } else {
                                         val ctrl = pb.toString(Charsets.UTF_8).trim()
                                         when (ctrl) {
-                                            "PING" -> lastPingReceived = System.currentTimeMillis()
+                                            "PING" -> if (link.heard(System.currentTimeMillis())) {
+                                                AppLog.i(TAG, "[CLIENT] the network is back, the session goes on")
+                                                // After a long gap the next packet is a new beginning.
+                                                expectedSeq = -1
+                                                lastGoodPcm = null
+                                                concealTail = null
+                                                // Without a key, only towards the same network as before.
+                                                micPaused = micSendDir == null &&
+                                                    LinkRecovery.localAddressTowards(serverInfo.ip) != homeAddress
+                                                connectionStatus.value = context.getString(R.string.status_streaming)
+                                                disconnectionSoundPlayed = false
+                                                if (connectionSoundEnabled) playConnectionSound(context)
+                                            }
+                                            // The server is there but ended the session: say hello again.
+                                            // Without a key, only on the same network as before: elsewhere
+                                            // it may be a stranger, and the user decides.
+                                            "UNICAST" -> if (link.lost) {
+                                                if (clientKey.isNotEmpty() || LinkRecovery.localAddressTowards(serverInfo.ip) == homeAddress) {
+                                                    renew = Renewal(clientKey, link.deadline)
+                                                } else {
+                                                    connectionStatus.value = context.getString(R.string.status_server_disconnected)
+                                                    byeReceived = true
+                                                }
+                                            }
                                             "BYE" -> {
                                                 if (disconnectionSoundEnabled) { playDisconnectionSound(context); disconnectionSoundPlayed = true }
                                                 byeReceived = true
@@ -2870,6 +3048,7 @@ object NetworkManager {
                                     dg = socket.incoming.tryReceive().getOrNull()
                                 }
                                 if (byeReceived) { streamingJob?.cancel(); break }
+                                if (renew != null) break
                                 if (audio.isEmpty()) continue
 
                                 // Un burst grosso non significa latenza alta: quanto scartare
@@ -2893,7 +3072,8 @@ object NetworkManager {
                         audioTrack?.release()
                         // Reset ambient visualizer so the background fades cleanly
                         com.cuscus.wifiaudiostreaming.dsp.AmbientSpectrumAnalyzer.reset()
-                        if (connectedSuccessfully) {
+                        val localPort = runCatching { (socket?.localAddress as? InetSocketAddress)?.port }.getOrNull()
+                        if (connectedSuccessfully && renew == null) {
                             withContext(NonCancellable) {
                                 try {
                                     socket?.send(Datagram(buildPacket { writeText("CLIENT_BYE") }, InetSocketAddress(serverInfo.ip, serverInfo.port)))
@@ -2901,6 +3081,9 @@ object NetworkManager {
                             }
                         }
                         socket?.close()
+                        if (recovery?.lost == true && renew == null && localPort != null) {
+                            oweBye(serverInfo.ip, serverInfo.port, localPort)
+                        }
                     }
                 } else {
                     var audioTrack: AudioTrack? = null
@@ -2910,12 +3093,15 @@ object NetworkManager {
                     try {
                         multicastLock.acquire()
                         connectionStatus.value = context.getString(R.string.status_joining_multicast)
-                        multicastSocket = MulticastSocket(serverInfo.port).apply {
+                        fun openGroup() = MulticastSocket(null).apply {
                             reuseAddress = true
+                            bind(java.net.InetSocketAddress(serverInfo.port))
                             runCatching { receiveBufferSize = 128 * 1024 }
                             getWifiNetworkInterface(networkInterfaceName)?.let { networkInterface = it }
                             MulticastNet.joinAllGroups(this)
+                            soTimeout = 2000
                         }
+                        multicastSocket = openGroup()
 
                         val channelConfigOut = if (channelConfig == "STEREO") AudioFormat.CHANNEL_OUT_STEREO else AudioFormat.CHANNEL_OUT_MONO
                         val minBuffer = AudioTrack.getMinBufferSize(sampleRate, channelConfigOut, AudioFormat.ENCODING_PCM_16BIT)
@@ -2971,8 +3157,6 @@ object NetworkManager {
                         if (connectionSoundEnabled) playConnectionSound(context)
                         connectedSuccessfully = true
 
-                        multicastSocket.soTimeout = 2000
-
                         val buffer = ByteArray(65536)
                         val packet = DatagramPacket(buffer, buffer.size)
 
@@ -3013,26 +3197,57 @@ object NetworkManager {
                         val beaconPrefixLen = WfasCrypto.MSG_MCAST_ENC.length
                         var mcLastRxAt = System.currentTimeMillis()
                         var mcAnyRx = false
+                        var mcLostAt = 0L
+                        var mcJoinedAt = mcLastRxAt
 
                         while (isActive) {
                             try {
                                 packet.length = buffer.size
-                                multicastSocket.receive(packet)
+                                multicastSocket!!.receive(packet)
                                 mcLastRxAt = System.currentTimeMillis()
                                 mcAnyRx = true
+                                if (mcLostAt != 0L) {
+                                    mcLostAt = 0L
+                                    micPaused = false
+                                    mcExpectedSeq = -1
+                                    mcLastGoodPcm = null
+                                    mcConcealTail = null
+                                    connectionStatus.value = context.getString(R.string.status_streaming)
+                                    disconnectionSoundPlayed = false
+                                    if (connectionSoundEnabled) playConnectionSound(context)
+                                }
                                 if (!streamLocks.held) streamLocks.hold()
                             } catch (_: java.net.SocketTimeoutException) {
                                 if (System.currentTimeMillis() - mcLastRxAt >= MULTICAST_IDLE_LOCKS_MS) streamLocks.release()
                                 val beaconExpected = mcDir != null || (mcKey.isNotEmpty() && !mcAnyRx)
-                                if (beaconExpected &&
-                                    System.currentTimeMillis() - mcLastRxAt >= MULTICAST_SILENCE_TIMEOUT_MS) {
-                                    connectionStatus.value =
-                                        context.getString(R.string.status_server_disconnected)
-                                    if (disconnectionSoundEnabled) {
-                                        playDisconnectionSound(context)
-                                        disconnectionSoundPlayed = true
+                                val now = System.currentTimeMillis()
+                                if (beaconExpected && now - mcLastRxAt >= MULTICAST_SILENCE_TIMEOUT_MS) {
+                                    if (mcLostAt == 0L) {
+                                        // Never heard at all, or no wait wanted: as before, it is over.
+                                        val wait = mcAnyRx && recoveryWindowMs > 0
+                                        connectionStatus.value = context.getString(
+                                            if (wait) R.string.status_link_lost_waiting else R.string.status_server_disconnected
+                                        )
+                                        if (disconnectionSoundEnabled) {
+                                            playDisconnectionSound(context)
+                                            disconnectionSoundPlayed = true
+                                        }
+                                        if (!wait) break
+                                        mcLostAt = now
+                                        micPaused = true
+                                    } else if (now - mcLostAt >= recoveryWindowMs) {
+                                        connectionStatus.value = context.getString(R.string.status_server_disconnected)
+                                        break
                                     }
-                                    break
+                                }
+                                // A network that went away takes the groups with it: join them again.
+                                if (now - maxOf(mcLastRxAt, mcJoinedAt) >= LinkRecovery.GROUP_SILENCE_MS) {
+                                    mcJoinedAt = now
+                                    runCatching { openGroup() }.onSuccess { fresh ->
+                                        val old = multicastSocket
+                                        multicastSocket = fresh
+                                        runCatching { old?.close() }
+                                    }
                                 }
                                 continue
                             }
@@ -3278,10 +3493,21 @@ object NetworkManager {
                 micStreamingJob?.cancel()
                 micStreamingJob = null
                 isMicMuted.value = false
-                if (connectedSuccessfully && !disconnectionSoundPlayed && disconnectionSoundEnabled) {
+                val again = renew
+                if (again == null && connectedSuccessfully && !disconnectionSoundPlayed && disconnectionSoundEnabled) {
                     playDisconnectionSound(context)
                 }
-                if (isStreamingCurrent.value) {
+                if (again != null) {
+                    scope.launch(Dispatchers.Main) {
+                        // The user may have stopped it, or started something else, meanwhile.
+                        if (!isStreamingCurrent.value || streamGeneration != generation) return@launch
+                        clientRecoveryWindowMs = recoveryWindowMs
+                        startClient(
+                            context, serverInfo, localSampleRate, localChannelConfig, bufferSize, sendMicrophone, micPort,
+                            networkInterfaceName, connectionSoundEnabled, disconnectionSoundEnabled, again, onServerDisconnected
+                        )
+                    }
+                } else if (isStreamingCurrent.value) {
                     scope.launch(Dispatchers.Main) {
                         val currentStatus = connectionStatus.value
                         stopStreaming(context)
