@@ -494,8 +494,8 @@
     <string name="dlna_format_label">Audio format</string>
     <string name="dlna_format_auto">Automatic (negotiated)</string>
     <string name="dlna_format_auto_desc">Ask each renderer what it supports and pick the best match. Recommended.</string>
-    <string name="dlna_format_lpcm_desc">Uncompressed 16 bit PCM, ~1.4 Mbps. Lowest latency, widest compatibility.</string>
-    <string name="dlna_format_wav_desc">Uncompressed PCM inside a streaming WAV header. Helps some older firmware.</string>
+    <string name="dlna_format_lpcm_desc">Uncompressed 16 bit PCM without a header, ~1.4 Mbps. Some receivers list it but do not play it.</string>
+    <string name="dlna_format_wav_desc">Uncompressed PCM with a WAV header, ~1.4 Mbps. Lowest delay, widest compatibility.</string>
     <string name="dlna_format_mp3_desc">Compressed, ~320 kbps. Not available on Android.</string>
     <string name="dlna_format_adts_desc">Compressed AAC. Efficient, but renderer support is the least consistent.</string>
     <string name="dlna_devices_label">Renderers on the network</string>

@@ -494,8 +494,8 @@
     <string name="dlna_format_label">Formato audio</string>
     <string name="dlna_format_auto">Automatico (negoziato)</string>
     <string name="dlna_format_auto_desc">Chiede a ogni renderer cosa supporta e sceglie il formato migliore. Consigliato.</string>
-    <string name="dlna_format_lpcm_desc">PCM 16 bit non compresso, ~1.4 Mbps. Latenza minima, compatibilità massima.</string>
-    <string name="dlna_format_wav_desc">PCM non compresso dentro un header WAV in streaming. Aiuta i firmware più vecchi.</string>
+    <string name="dlna_format_lpcm_desc">PCM 16 bit non compresso senza header, ~1.4 Mbps. Alcuni ricevitori lo dichiarano ma non lo riproducono.</string>
+    <string name="dlna_format_wav_desc">PCM non compresso con header WAV, ~1.4 Mbps. Ritardo minimo, compatibilità massima.</string>
     <string name="dlna_format_mp3_desc">Compresso, ~320 kbps. Non disponibile su Android.</string>
     <string name="dlna_format_adts_desc">AAC compresso. Efficiente, ma il supporto nei renderer è il meno costante.</string>
     <string name="dlna_devices_label">Renderer in rete</string>

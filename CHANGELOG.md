@@ -29,6 +29,16 @@ the versions before 2.0.0 are on the GitHub releases page and in the app
   been silent for 5 minutes. From Android 14 the system honours the Wi-Fi
   locks only with the screen on. No new permission; the protocols are
   unchanged.
+- DLNA (desktop issue #18), the same in both apps:
+  - "Automatic" now prefers WAV to raw LPCM: the same samples, but some
+    receivers list LPCM and do not play it. A format that a receiver refuses,
+    or that stops before it ever played, gives way to the next one. A format
+    chosen by hand is still the only one tried.
+  - While nothing plays, the receiver gets silence instead of no data, so it
+    switches its input at once and keeps the stream in a pause. The silence
+    replaces the missing audio, so pauses do not add delay.
+  - With several networks or a VPN, the receiver is given the address on the
+    network it shares with this device.
 
 ## 2.0.0 - 2026-12-07
 
