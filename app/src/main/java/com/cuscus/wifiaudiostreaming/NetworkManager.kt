@@ -343,7 +343,6 @@ object NetworkManager {
         const val DISCOVERY_PORT = 9091
         const val DISCOVERY_MESSAGE = "WIFI_AUDIO_STREAMER_DISCOVERY"
         const val CLIENT_HELLO_MESSAGE = "HELLO_FROM_CLIENT"
-        const val MULTICAST_GROUP_IP = "239.255.0.1"
         const val INCOMPATIBLE_PREFIX = "WFAS_INCOMPATIBLE"
         const val HELLO_ACK_PREFIX = "HELLO_ACK"
         const val PENDING_MESSAGE = "WFAS_PENDING"
@@ -355,7 +354,17 @@ object NetworkManager {
 
     const val WFAS_PROTOCOL_VERSION = 2
 
-    const val MULTICAST_GROUP = NetworkSettings.MULTICAST_GROUP_IP
+    /** The saved IP version, also for a stream started from a tile, with the app closed. */
+    private suspend fun applyIpFamily(context: Context) {
+        val saved = SettingsDataStore(context).settingsFlow.first().ipFamily
+        NetAddr.configureFamily(NetAddr.Family.fromKey(saved))
+    }
+
+    /** Where a multicast server streams to now, as text: the IPv6 group on a network without IPv4. */
+    fun multicastGroupHost(networkInterfaceName: String): String = MulticastNet.audioGroupHost(
+        if (UsbLink.cableOnly()) UsbLink.activeInterface()
+        else MulticastNet.chooseSendInterface(getWifiNetworkInterface(networkInterfaceName)) { WfasPolicy.enabledOn(it) }
+    )
 
     @Volatile var securityMode: String = "OFF"
     @Volatile var authKey: String = ""
@@ -744,6 +753,8 @@ object NetworkManager {
                     ?.hostAddress
             }.getOrNull()?.let { return it }
         }
+        val family = NetAddr.preferredFamily
+        if (family == NetAddr.Family.V6) lanIpv6Address(context)?.let { return it }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             try {
                 val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -759,7 +770,7 @@ object NetworkManager {
                         val lp = cm.getLinkProperties(network) ?: continue
                         for (la in lp.linkAddresses) {
                             val addr = la.address
-                            if (addr is java.net.Inet4Address && !addr.isLoopbackAddress) {
+                            if (NetAddr.isRealV4(addr)) {
                                 return addr.hostAddress ?: continue
                             }
                         }
@@ -783,11 +794,12 @@ object NetworkManager {
                 }
             } catch (e: Exception) {}
         }
+        if (family == NetAddr.Family.AUTO) lanIpv6Address(context)?.let { return it }
         try {
             java.net.NetworkInterface.getNetworkInterfaces()?.toList()?.forEach { intf ->
                 if (!intf.isLoopback && intf.isUp) {
                     intf.inetAddresses?.toList()?.forEach { addr ->
-                        if (addr is java.net.Inet4Address && !addr.isLoopbackAddress) {
+                        if (NetAddr.isRealV4(addr)) {
                             val h = addr.hostAddress ?: return@forEach
                             if (!UsbLink.isTetherInterfaceName(intf.name)) {
                                 return h
@@ -799,6 +811,24 @@ object NetworkManager {
         } catch (e: Exception) {}
         return NetAddr.bestLocalAddress()
     }
+
+    /** The IPv6 address on the Wi-Fi or Ethernet network, a routable one first. */
+    @SuppressLint("MissingPermission")
+    private fun lanIpv6Address(context: Context): String? = runCatching {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        listOf(
+            NetworkCapabilities.TRANSPORT_WIFI,
+            NetworkCapabilities.TRANSPORT_ETHERNET
+        ).firstNotNullOfOrNull { transport ->
+            cm.allNetworks
+                .filter { cm.getNetworkCapabilities(it)?.hasTransport(transport) == true }
+                .flatMap { cm.getLinkProperties(it)?.linkAddresses.orEmpty() }
+                .map { it.address }
+                .filter { it is java.net.Inet6Address && !it.isLoopbackAddress }
+                .maxByOrNull { NetAddr.score(it) }
+                ?.hostAddress
+        }
+    }.getOrNull()
 
     /**
      * The IPv4 address of this phone on the local network that other devices
@@ -906,15 +936,16 @@ object NetworkManager {
         /** Da mettere sul primo pacchetto dopo un buco, come vuole RFC 3551. */
         var marker = false
 
+        val groupIface = if (isMulticast) cable ?: MulticastNet.chooseSendInterface(wifiIface) else null
         val socket = if (isMulticast) {
             MulticastSocket().apply {
                 timeToLive = 4
-                (cable ?: MulticastNet.chooseSendInterface(wifiIface))?.let { networkInterface = it }
+                groupIface?.let { networkInterface = it }
             }
         } else DatagramSocket()
 
         val destAddress = if (isMulticast) {
-            InetAddress.getByName("239.255.0.1")
+            MulticastNet.audioGroup(groupIface)
         } else {
             InetAddress.getByName(requireNotNull(clientIp))
         }
@@ -1102,7 +1133,6 @@ object NetworkManager {
                     var socket: MulticastSocket? = null
                     try {
                         val localIps = getAllLocalIpAddresses()
-                        val groupAddress = InetAddress.getByName(NetworkSettings.MULTICAST_GROUP_IP)
 
                         socket = MulticastSocket(NetworkSettings.DISCOVERY_PORT).apply {
                             reuseAddress = true
@@ -1239,7 +1269,6 @@ object NetworkManager {
             } ?: ""
             val staticPrefix = "${NetworkSettings.DISCOVERY_MESSAGE};$deviceName;$mode;$streamingPort;$protocolsStr$audioStr"
 
-            val groupAddress = InetAddress.getByName(NetworkSettings.MULTICAST_GROUP_IP)
             val wifiIface = getWifiNetworkInterface(networkInterfaceName)
 
             var socket: MulticastSocket? = null
@@ -1256,12 +1285,6 @@ object NetworkManager {
                         val secStr = ";auth=$announcedAuth;enc=${if (encOn) 1 else 0}"
                         val message = "$staticPrefix$secStr$micStr"
                         val messageBytes = message.toByteArray()
-                        val packet = DatagramPacket(
-                            messageBytes,
-                            messageBytes.size,
-                            groupAddress,
-                            NetworkSettings.DISCOVERY_PORT
-                        )
                         val sent = MulticastNet.sendAll(socket, messageBytes, NetworkSettings.DISCOVERY_PORT, wifiIface) { WfasPolicy.enabledOn(it) }
                         AppLog.d(TAG, "[BROADCAST] Sent: $message  interfaces=$sent")
                     } catch (e: Exception) {
@@ -1301,12 +1324,10 @@ object NetworkManager {
 
                 val message = "${NetworkSettings.DISCOVERY_MESSAGE};$deviceName;BYE;0"
                 val bytes = message.toByteArray()
-                val group = InetAddress.getByName(NetworkSettings.MULTICAST_GROUP_IP)
                 MulticastSocket().use { sock ->
                     sock.timeToLive = 4
                     val preferred = getWifiNetworkInterface(networkInterfaceName)
                     preferred?.let { sock.networkInterface = it }
-                    val packet = DatagramPacket(bytes, bytes.size, group, NetworkSettings.DISCOVERY_PORT)
                     repeat(2) {
                         MulticastNet.sendAll(sock, bytes, NetworkSettings.DISCOVERY_PORT, preferred)
                         delay(120)
@@ -1364,8 +1385,15 @@ object NetworkManager {
             }
             AppLog.d(TAG, "[MIC_SEND] session=$sessionId aec=${aec?.enabled} ns=${ns?.enabled} agc=${agc?.enabled}")
 
-            socket = DatagramSocket().apply { sendBufferSize = 1 shl 20 }
+            // The server's address, or the group when joined from a QR code: a
+            // group of the link needs the interface to go out on.
             val destinationAddress = InetAddress.getByName(serverInfo.ip)
+            socket = if (destinationAddress.isMulticastAddress) MulticastSocket().apply {
+                val iface = if (UsbLink.cableOnly()) UsbLink.activeInterface()
+                    else MulticastNet.chooseSendInterface(getWifiNetworkInterface())
+                iface?.let { networkInterface = it }
+                sendBufferSize = 1 shl 20
+            } else DatagramSocket().apply { sendBufferSize = 1 shl 20 }
 
             micRecord.startRecording()
             AppLog.d(TAG, "Sending the microphone to ${serverInfo.ip}:$micPort")
@@ -1492,6 +1520,7 @@ object NetworkManager {
             var hasError = false
 
             try {
+                applyIpFamily(context)
                 val selectorManager = SelectorManager(Dispatchers.IO)
                 val channelConfigIn = if (channelConfig == "STEREO") AudioFormat.CHANNEL_IN_STEREO else AudioFormat.CHANNEL_IN_MONO
                 val audioFormat = AudioFormat.Builder()
@@ -1895,7 +1924,7 @@ object NetworkManager {
                         val group = MulticastNet.audioGroup(iface)
                         val v6 = group is java.net.Inet6Address
                         val host = group.hostAddress?.substringBefore('%')
-                            ?: NetworkSettings.MULTICAST_GROUP_IP
+                            ?: MulticastNet.audioGroupHost(iface)
                         val scoped = if (v6 && iface != null) "$host%${iface.name}" else host
                         val local = iface?.inetAddresses?.toList()
                             ?.filter { !it.isLoopbackAddress }
@@ -2417,6 +2446,7 @@ object NetworkManager {
             var disconnectionSoundPlayed = false
             try {
                 streamLocks.hold()
+                applyIpFamily(context)
                 if (!serverInfo.isMulticast) {
                     var audioTrack: AudioTrack? = null
                     var socket: BoundDatagramSocket? = null
@@ -2880,7 +2910,6 @@ object NetworkManager {
                     try {
                         multicastLock.acquire()
                         connectionStatus.value = context.getString(R.string.status_joining_multicast)
-                        val groupAddress = InetAddress.getByName(NetworkSettings.MULTICAST_GROUP_IP)
                         multicastSocket = MulticastSocket(serverInfo.port).apply {
                             reuseAddress = true
                             runCatching { receiveBufferSize = 128 * 1024 }
@@ -3230,7 +3259,6 @@ object NetworkManager {
                         // Reset ambient visualizer so the background fades cleanly
                         com.cuscus.wifiaudiostreaming.dsp.AmbientSpectrumAnalyzer.reset()
                         try {
-                            val groupAddress = InetAddress.getByName(NetworkSettings.MULTICAST_GROUP_IP)
                             multicastSocket?.let { MulticastNet.leaveAllGroups(it) }
                         } catch (_: Exception) {}
                         multicastSocket?.close()

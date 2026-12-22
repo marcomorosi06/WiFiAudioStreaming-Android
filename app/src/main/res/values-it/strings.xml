@@ -147,6 +147,11 @@
     <string name="server_ip_format">IP Server: %1$s</string>
     <string name="settings_item_network_interface_title">Scheda di Rete</string>
     <string name="settings_item_network_interface_desc">Seleziona la VPN (es. tun0) per lo streaming remoto</string>
+    <string name="ip_family">Versione IP</string>
+    <string name="ip_family_auto">Automatica</string>
+    <string name="ip_family_ipv4">Solo IPv4</string>
+    <string name="ip_family_ipv6">Solo IPv6</string>
+    <string name="ip_family_desc">Per WFAS v2, ricerca dei dispositivi e RTP. Lascia Automatica, a meno che una delle due non funzioni sulla tua rete. Uno streaming in corso mantiene la versione con cui è partito. WFAS v3 segue la rete da solo.</string>
     <string name="settings_item_wfas_mode_title">Disponibilità WFAS</string>
     <string name="settings_item_wfas_mode_desc">Decidi quando questo dispositivo offre WFAS agli altri dispositivi.</string>
     <string name="wfas_mode_always_short">Sempre</string>

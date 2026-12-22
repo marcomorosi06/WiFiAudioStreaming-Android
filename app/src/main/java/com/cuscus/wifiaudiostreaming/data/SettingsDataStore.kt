@@ -21,6 +21,7 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
+import com.cuscus.wifiaudiostreaming.NetAddr
 import com.cuscus.wifiaudiostreaming.UsbLink
 import com.cuscus.wifiaudiostreaming.WfasPolicy
 import com.cuscus.wifiaudiostreaming.scripting.AutomationGate
@@ -193,6 +194,8 @@ data class AppSettings(
     val usbModeEnabled: Boolean = false,
     val usbLatencyMs: Int = 20,
     val wfasMode: String = WfasPolicy.MODE_OFF_ON_USB,
+    /** One of [NetAddr.Family.KEYS]. */
+    val ipFamily: String = NetAddr.Family.AUTO.key,
     val backgroundSpectrumEnabled: Boolean = false,
     val backgroundSpectrumStyle: String = "BARS",
     val backgroundSpectrumBlackoutOnly: Boolean = false,
@@ -276,6 +279,7 @@ class SettingsDataStore(context: Context) {
         val USB_MODE_ENABLED = booleanPreferencesKey("usb_mode_enabled")
         val USB_LATENCY_MS = intPreferencesKey("usb_latency_ms")
         val WFAS_MODE = stringPreferencesKey("wfas_mode")
+        val IP_FAMILY = stringPreferencesKey("ip_family")
         val BACKGROUND_SPECTRUM_ENABLED = booleanPreferencesKey("background_spectrum_enabled")
         val BACKGROUND_SPECTRUM_STYLE = stringPreferencesKey("background_spectrum_style")
         val BACKGROUND_SPECTRUM_BLACKOUT_ONLY = booleanPreferencesKey("background_spectrum_blackout_only")
@@ -442,6 +446,7 @@ class SettingsDataStore(context: Context) {
             usbModeEnabled = preferences[PreferencesKeys.USB_MODE_ENABLED] ?: false,
             usbLatencyMs = preferences[PreferencesKeys.USB_LATENCY_MS] ?: UsbLink.DEFAULT_USB_LATENCY_MS,
             wfasMode = preferences[PreferencesKeys.WFAS_MODE] ?: WfasPolicy.MODE_OFF_ON_USB,
+            ipFamily = NetAddr.Family.fromKey(preferences[PreferencesKeys.IP_FAMILY]).key,
             backgroundSpectrumEnabled = preferences[PreferencesKeys.BACKGROUND_SPECTRUM_ENABLED] ?: false,
             backgroundSpectrumStyle = preferences[PreferencesKeys.BACKGROUND_SPECTRUM_STYLE] ?: "BARS",
             backgroundSpectrumBlackoutOnly = preferences[PreferencesKeys.BACKGROUND_SPECTRUM_BLACKOUT_ONLY] ?: false,
@@ -563,6 +568,12 @@ class SettingsDataStore(context: Context) {
         dataStore.edit { preferences ->
             preferences[PreferencesKeys.WFAS_MODE] =
                 if (mode in WfasPolicy.MODES) mode else WfasPolicy.MODE_OFF_ON_USB
+        }
+    }
+
+    suspend fun saveIpFamily(key: String) {
+        dataStore.edit { preferences ->
+            preferences[PreferencesKeys.IP_FAMILY] = NetAddr.Family.fromKey(key).key
         }
     }
 

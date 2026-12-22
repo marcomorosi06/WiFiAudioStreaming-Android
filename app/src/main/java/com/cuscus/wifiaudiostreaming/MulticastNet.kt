@@ -121,6 +121,18 @@ object MulticastNet {
         return groupV4
     }
 
+    /** [audioGroup] as text, for links, QR codes and descriptions. */
+    fun audioGroupHost(iface: NetworkInterface?): String =
+        if (audioGroup(iface) is Inet6Address) GROUP_V6 else GROUP_V4
+
+    /** The group to answer a multicast server on: IPv6 when the server was found over IPv6. */
+    fun groupTowards(serverHost: String?, iface: NetworkInterface?): InetAddress {
+        val v6 = groupV6
+        val reachable = iface == null || NetAddr.interfaceHasV6(iface)
+        return if (v6 != null && NetAddr.isV6Literal(serverHost) && reachable && NetAddr.allows(v6)) v6
+        else audioGroup(iface)
+    }
+
     fun chooseSendInterface(
         preferred: NetworkInterface?,
         accept: (NetworkInterface) -> Boolean = { true }

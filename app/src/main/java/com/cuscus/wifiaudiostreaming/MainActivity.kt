@@ -1068,6 +1068,7 @@ class MainActivity : ComponentActivity() {
                 viewModel.resetOnboarding()
             },
             onNetworkInterfaceChange = viewModel::setNetworkInterface,
+            onIpFamilyChange = viewModel::setIpFamily,
             onServerProtocolsChange = viewModel::setServerProtocols,
             onHttpSettingsChange = viewModel::setHttpSettings,
             onClientTileIpChange = viewModel::setClientTileIp,

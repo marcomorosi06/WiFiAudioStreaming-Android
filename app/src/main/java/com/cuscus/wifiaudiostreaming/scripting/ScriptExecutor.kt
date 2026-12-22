@@ -52,6 +52,7 @@ object ScriptExecutor {
         val latency = command.latency() ?: settings.usbLatencyMs
         UsbLink.configure(context.applicationContext, usb, latency)
         WfasPolicy.configure(resolveWfasMode(command) ?: settings.wfasMode)
+        NetAddr.configureFamily(NetAddr.Family.fromKey(settings.ipFamily))
     }
 
     fun resolveWfasMode(command: ScriptCommand): String? = when (

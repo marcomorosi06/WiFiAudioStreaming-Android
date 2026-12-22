@@ -129,8 +129,6 @@ import java.util.UUID
 import kotlinx.coroutines.delay
 import kotlin.random.Random
 import kotlinx.coroutines.launch
-import java.net.Inet4Address
-import java.net.NetworkInterface
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.ui.graphics.painter.Painter
@@ -217,6 +215,7 @@ fun WiFiAudioStreamingApp(
     onSendClientMicrophoneChange: (Boolean) -> Unit,
     onOpenSettings: () -> Unit,
     onNetworkInterfaceChange: (String) -> Unit,
+    onIpFamilyChange: (String) -> Unit = {},
     onServerProtocolsChange: (Boolean, Int, Boolean) -> Unit,
     onHttpSettingsChange: (Int, Boolean) -> Unit,
     onToggleAutoConnectIp: (String) -> Unit,
@@ -324,7 +323,8 @@ fun WiFiAudioStreamingApp(
                 ExpressiveRtpSdpBanner(
                     port = appSettings.rtpPort,
                     sampleRate = appSettings.sampleRate,
-                    channels = if (appSettings.channelConfig == "STEREO") 2 else 1
+                    channels = if (appSettings.channelConfig == "STEREO") 2 else 1,
+                    networkInterface = appSettings.networkInterface
                 )
             }
 
@@ -516,6 +516,7 @@ fun ExpressiveSettingsScreen(
     onClose: () -> Unit,
     onShowOnboarding: () -> Unit,
     onNetworkInterfaceChange: (String) -> Unit,
+    onIpFamilyChange: (String) -> Unit = {},
     onServerProtocolsChange: (Boolean, Int, Boolean) -> Unit,
     onHttpSettingsChange: (Int, Boolean) -> Unit,
     onClientTileIpChange: (String) -> Unit,
@@ -572,6 +573,7 @@ fun ExpressiveSettingsScreen(
             onClose = onClose,
             onShowOnboarding = onShowOnboarding,
             onNetworkInterfaceChange = onNetworkInterfaceChange,
+            onIpFamilyChange = onIpFamilyChange,
             onServerProtocolsChange = onServerProtocolsChange,
             onHttpSettingsChange = onHttpSettingsChange,
             onClientTileIpChange = onClientTileIpChange,
@@ -621,6 +623,7 @@ fun SettingsScreenContent(
     onClose: () -> Unit,
     onShowOnboarding: () -> Unit,
     onNetworkInterfaceChange: (String) -> Unit,
+    onIpFamilyChange: (String) -> Unit = {},
     onServerProtocolsChange: (Boolean, Int, Boolean) -> Unit,
     onHttpSettingsChange: (Int, Boolean) -> Unit,
     onClientTileIpChange: (String) -> Unit,
@@ -857,11 +860,7 @@ fun SettingsScreenContent(
                     val interfaces = remember {
                         val map = mutableMapOf<String, String>("Auto" to "Auto")
                         try {
-                            NetworkInterface.getNetworkInterfaces().toList().forEach { iface ->
-                                if (iface.isUp && !iface.isLoopback && iface.inetAddresses.toList().any { it is Inet4Address }) {
-                                    map[iface.displayName] = iface.name
-                                }
-                            }
+                            NetAddr.selectableInterfaces().forEach { map[it.displayName ?: it.name] = it.name }
                         } catch (e: Exception) {}
                         map
                     }
@@ -873,6 +872,19 @@ fun SettingsScreenContent(
                         currentValue = appSettings.networkInterface,
                         options = interfaces,
                         onOptionSelected = { onNetworkInterfaceChange(it) }
+                    )
+                    val families = linkedMapOf(
+                        stringResource(R.string.ip_family_auto) to NetAddr.Family.AUTO.key,
+                        stringResource(R.string.ip_family_ipv4) to NetAddr.Family.V4.key,
+                        stringResource(R.string.ip_family_ipv6) to NetAddr.Family.V6.key
+                    )
+                    SettingsSelectionItem(
+                        title = stringResource(R.string.ip_family),
+                        description = stringResource(R.string.ip_family_desc),
+                        icon = Icons.Outlined.Language,
+                        currentValue = families.entries.firstOrNull { it.value == appSettings.ipFamily }?.key.orEmpty(),
+                        options = families,
+                        onOptionSelected = { onIpFamilyChange(it) }
                     )
                     SettingsInfoItem(
                         title = stringResource(R.string.vpn_note_title),
@@ -4257,18 +4269,20 @@ private fun OnboardingNavigation(
 fun ExpressiveRtpSdpBanner(
     port: Int,
     sampleRate: Int,
-    channels: Int
+    channels: Int,
+    networkInterface: String = "Auto"
 ) {
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
     val haptics = rememberAppHaptics()
     var copied by remember { mutableStateOf(false) }
 
+    val group = remember(networkInterface) { NetworkManager.multicastGroupHost(networkInterface) }
     val sdpContent = """
         v=0
         o=- 0 0 IN IP4 127.0.0.1
         s=WiFiAudioStreaming RTP
-        c=IN IP4 239.255.0.1
+        c=${com.cuscus.wifiaudiostreaming.rtp.RtpSdp.netAddress(group)}
         t=0 0
         m=audio $port RTP/AVP 96
         a=rtpmap:96 L16/$sampleRate/$channels

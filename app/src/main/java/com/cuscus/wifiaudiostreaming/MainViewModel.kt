@@ -81,6 +81,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     WfasPolicy.configure(wfas)
                 }
         }
+        viewModelScope.launch {
+            var first = true
+            settingsDataStore.settingsFlow.map { it.ipFamily }.distinctUntilChanged().collect {
+                NetAddr.configureFamily(NetAddr.Family.fromKey(it))
+                // The groups are joined when the listening starts.
+                if (!first && NetworkManager.isListeningActive()) restartListening()
+                first = false
+            }
+        }
         // WFAS v3 follows every change of the settings: protocol, server choices, name.
         viewModelScope.launch(Dispatchers.IO) {
             settingsDataStore.settingsFlow.collect { Wfas3Android.configure(getApplication(), it) }
@@ -473,7 +482,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val port = settings.streamingPort
 
             val ip = if (multicast) {
-                NetworkManager.MULTICAST_GROUP
+                NetworkManager.multicastGroupHost(settings.networkInterface)
             } else {
                 localIp.ifBlank { NetworkManager.getLocalIpAddress(getApplication()) }
             }
@@ -690,6 +699,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setNetworkInterface(name: String) {
         viewModelScope.launch { settingsDataStore.saveNetworkInterface(name) }
+    }
+
+    fun setIpFamily(key: String) {
+        viewModelScope.launch { settingsDataStore.saveIpFamily(key) }
     }
 
     fun setServerProtocols(rtpEnabled: Boolean, rtpPort: Int, httpEnabled: Boolean) {

@@ -39,7 +39,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.net.DatagramPacket
-import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.MulticastSocket
 import java.net.NetworkInterface
@@ -138,8 +137,7 @@ class AutoConnectService : Service() {
 
                 try {
                     multicastLock.acquire()
-                    val groupAddress = InetAddress.getByName("239.255.0.1")
-
+                    NetAddr.configureFamily(NetAddr.Family.fromKey(prefs.ipFamily))
                     val socket = MulticastSocket(null).apply {
                         reuseAddress = true
                         bind(InetSocketAddress(9091))
@@ -172,7 +170,7 @@ class AutoConnectService : Service() {
                             val message = String(packet.data, 0, packet.length).trim()
                             val remoteIp = packet.address.hostAddress
 
-                            if (remoteIp != null && remoteIp != localIp && message.startsWith("WIFI_AUDIO_STREAMER_DISCOVERY")) {
+                            if (remoteIp != null && remoteIp != localIp && !NetAddr.isSelfAddress(remoteIp) && message.startsWith("WIFI_AUDIO_STREAMER_DISCOVERY")) {
                                 AppLog.d("AutoConnect", "UDP from $remoteIp: $message")
 
                                 val parts = message.split(";")

@@ -36,6 +36,7 @@
 
 package com.cuscus.wifiaudiostreaming.rtp
 
+import com.cuscus.wifiaudiostreaming.NetworkManager
 import com.cuscus.wifiaudiostreaming.PcmPlaybackSink
 import java.net.NetworkInterface
 
@@ -436,7 +437,7 @@ class RtpReceiver(
                 reuseAddress = true
                 runCatching { receiveBufferSize = 1 shl 20 }
                 val group = InetAddress.getByName(source.address)
-                val iface = pickInterface()
+                val iface = pickInterface(group is java.net.Inet6Address)
                 if (iface != null) {
                     runCatching { joinGroup(InetSocketAddress(group, source.port), iface) }
                         .onFailure { @Suppress("DEPRECATION") joinGroup(group) }
@@ -463,12 +464,14 @@ class RtpReceiver(
      * classi sono altre. Se non si trova niente si lascia decidere al sistema:
      * meglio l'interfaccia di default che nessuna iscrizione.
      */
-    private fun pickInterface(): NetworkInterface? = runCatching {
+    private fun pickInterface(v6: Boolean): NetworkInterface? = runCatching {
         val all = NetworkInterface.getNetworkInterfaces().toList()
         if (preferredInterface.isNotBlank() && !preferredInterface.equals("Auto", true)) {
             all.firstOrNull { it.name == preferredInterface || it.displayName == preferredInterface }
         } else {
-            all.firstOrNull { it.isUp && !it.isLoopback && it.supportsMulticast() }
+            // Mobile data has an IPv6 address too: a group is on the Wi-Fi.
+            (if (v6) NetworkManager.getWifiNetworkInterface() else null)
+                ?: all.firstOrNull { it.isUp && !it.isLoopback && it.supportsMulticast() }
         }
     }.getOrNull()
 

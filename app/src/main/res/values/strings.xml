@@ -147,6 +147,11 @@
     <string name="server_ip_format">Server IP: %1$s</string>
     <string name="settings_item_network_interface_title">Network Interface</string>
     <string name="settings_item_network_interface_desc">Select VPN adapter (e.g. tun0) for remote streaming</string>
+    <string name="ip_family">IP version</string>
+    <string name="ip_family_auto">Automatic</string>
+    <string name="ip_family_ipv4">IPv4 only</string>
+    <string name="ip_family_ipv6">IPv6 only</string>
+    <string name="ip_family_desc">For WFAS v2, discovery and RTP. Leave it on Automatic unless one of the two does not work on your network. A running stream keeps the version it started with. WFAS v3 follows the network by itself.</string>
     <string name="settings_item_wfas_mode_title">WFAS availability</string>
     <string name="settings_item_wfas_mode_desc">Decide when this device offers WFAS to other devices.</string>
     <string name="wfas_mode_always_short">Always</string>

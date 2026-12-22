@@ -543,7 +543,8 @@ fun ExpressiveHomeScreen(
                     ExpressiveRtpSdpBanner(
                         port = appSettings.rtpPort,
                         sampleRate = appSettings.sampleRate,
-                        channels = if (appSettings.channelConfig == "STEREO") 2 else 1
+                        channels = if (appSettings.channelConfig == "STEREO") 2 else 1,
+                        networkInterface = appSettings.networkInterface
                     )
                 }
             }
