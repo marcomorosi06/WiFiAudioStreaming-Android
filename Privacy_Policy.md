@@ -150,7 +150,7 @@ computer over adb. Turning it off stops it at once.
 | `CAMERA` | Scan a pairing QR code. Frames are decoded on the device and never saved or sent. |
 | `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PROJECTION`, `FOREGROUND_SERVICE_MICROPHONE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK` | Keep streaming or playing while the app is in the background, with a visible notification. |
 | `FOREGROUND_SERVICE_DATA_SYNC` | Background auto-connect to the servers you saved, with a visible notification. |
-| `WAKE_LOCK` | Keep the stream running while the screen is off. |
+| `WAKE_LOCK` | Keep the stream running, and the Wi-Fi out of power save, while the screen is off. |
 | `POST_NOTIFICATIONS`, `POST_PROMOTED_NOTIFICATIONS` | Show the streaming status and its controls. |
 
 The app does **not** ask for location. Because of that, recent Android

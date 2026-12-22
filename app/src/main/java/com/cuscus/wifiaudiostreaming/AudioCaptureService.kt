@@ -10,10 +10,8 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
-import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
-import android.os.PowerManager
 import androidx.annotation.RequiresPermission
 import androidx.core.content.ContextCompat
 import com.cuscus.wifiaudiostreaming.NetworkManager.updateWidgetState
@@ -32,8 +30,7 @@ class AudioCaptureService : Service() {
 
     private var mediaProjection: MediaProjection? = null
     private val serviceScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
-    private var wakeLock: PowerManager.WakeLock? = null
-    private var wifiLock: WifiManager.WifiLock? = null
+    private val streamLocks by lazy { StreamingLocks(this, "Server") }
     private val shuttingDown = AtomicBoolean(false)
     private val observingState = AtomicBoolean(false)
 
@@ -58,7 +55,7 @@ class AudioCaptureService : Service() {
                     NetworkManager.connectionStatus.value = getString(R.string.status_mic_permission_denied)
                     return START_NOT_STICKY
                 }
-                acquireLocks()
+                streamLocks.hold()
                 serviceScope.launch { updateWidgetState(this@AudioCaptureService, true, true) }
 
                 val sampleRate = intent.getIntExtra("sample_rate", 48000)
@@ -156,40 +153,13 @@ class AudioCaptureService : Service() {
         mediaProjection?.stop()
         mediaProjection = null
 
-        releaseLocks()
+        streamLocks.release()
         CoroutineScope(Dispatchers.IO).launch {
             updateWidgetState(this@AudioCaptureService, false, true)
         }
 
         dismissNotification()
         stopSelf()
-    }
-
-    @SuppressLint("WakelockTimeout")
-    private fun acquireLocks() {
-        val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
-        wakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "WiFiAudioStreaming::ServerWakeLock").apply {
-            acquire()
-        }
-
-        val wifiManager = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-        val lockType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            WifiManager.WIFI_MODE_FULL_LOW_LATENCY
-        } else {
-            WifiManager.WIFI_MODE_FULL_HIGH_PERF
-        }
-        wifiLock = wifiManager.createWifiLock(lockType, "WiFiAudioStreaming::ServerWifiLock").apply {
-            acquire()
-        }
-    }
-
-    private fun releaseLocks() {
-        wakeLock?.let {
-            if (it.isHeld) it.release()
-        }
-        wifiLock?.let {
-            if (it.isHeld) it.release()
-        }
     }
 
     private fun stopCapture() {
@@ -199,7 +169,7 @@ class AudioCaptureService : Service() {
         mediaProjection?.stop()
         mediaProjection = null
 
-        releaseLocks()
+        streamLocks.release()
         CoroutineScope(Dispatchers.IO).launch {
             updateWidgetState(this@AudioCaptureService, false, true)
         }

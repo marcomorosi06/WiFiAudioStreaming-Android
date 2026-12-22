@@ -20,6 +20,15 @@ the versions before 2.0.0 are on the GitHub releases page and in the app
   while connected, "Connecting to" while searching or waiting (a tap still
   stops it), and a session left by a process that is gone is not shown.
   The protocol is unchanged.
+- Fewer short cuts while listening with the screen off (issue #13). The
+  WFAS v2 client took no lock at all, and the RTP and Snapcast ones kept
+  the CPU awake but not the Wi-Fi radio: now all three hold a wake lock and
+  the Wi-Fi locks, as the WFAS v3 client already did, and the server takes
+  the high performance Wi-Fi lock too. They are released when the session
+  ends, after 8 hours for RTP and Snapcast, and while a WFAS v2 group has
+  been silent for 5 minutes. From Android 14 the system honours the Wi-Fi
+  locks only with the screen on. No new permission; the protocols are
+  unchanged.
 
 ## 2.0.0 - 2026-12-07
 

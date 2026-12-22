@@ -204,6 +204,9 @@ object NetworkManager {
     private val dlnaLifecycleMutex = kotlinx.coroutines.sync.Mutex()
     private const val DLNA_STOP_TIMEOUT_MS = 4000L
     private const val MULTICAST_SILENCE_TIMEOUT_MS = 6000L
+
+    /** A group silent for this long no longer keeps the phone awake; the next packet does again. */
+    private const val MULTICAST_IDLE_LOCKS_MS = 5L * 60L * 1000L
     // How long an issued auth challenge stays answerable. Long enough for a round
     // trip on a bad link, short enough that an unanswered one does not linger as
     // something to answer later.
@@ -2409,9 +2412,11 @@ object NetworkManager {
         }
 
         streamingJob = scope.launch {
+            val streamLocks = StreamingLocks(context, "Wfas2Client")
             var connectedSuccessfully = false
             var disconnectionSoundPlayed = false
             try {
+                streamLocks.hold()
                 if (!serverInfo.isMulticast) {
                     var audioTrack: AudioTrack? = null
                     var socket: BoundDatagramSocket? = null
@@ -2986,7 +2991,9 @@ object NetworkManager {
                                 multicastSocket.receive(packet)
                                 mcLastRxAt = System.currentTimeMillis()
                                 mcAnyRx = true
+                                if (!streamLocks.held) streamLocks.hold()
                             } catch (_: java.net.SocketTimeoutException) {
+                                if (System.currentTimeMillis() - mcLastRxAt >= MULTICAST_IDLE_LOCKS_MS) streamLocks.release()
                                 val beaconExpected = mcDir != null || (mcKey.isNotEmpty() && !mcAnyRx)
                                 if (beaconExpected &&
                                     System.currentTimeMillis() - mcLastRxAt >= MULTICAST_SILENCE_TIMEOUT_MS) {
@@ -3239,6 +3246,7 @@ object NetworkManager {
                     connectionStatus.value = context.getString(R.string.status_client_error, e.message)
                 }
             } finally {
+                streamLocks.release()
                 micStreamingJob?.cancel()
                 micStreamingJob = null
                 isMicMuted.value = false

@@ -32,10 +32,8 @@
 package com.cuscus.wifiaudiostreaming
 
 import android.app.Service
-import android.content.Context
 import android.content.Intent
 import android.os.IBinder
-import android.os.PowerManager
 import com.cuscus.wifiaudiostreaming.snapcast.SnapStreamState
 import com.cuscus.wifiaudiostreaming.snapcast.SnapcastReceiver
 import kotlinx.coroutines.CoroutineScope
@@ -48,7 +46,7 @@ import kotlinx.coroutines.launch
 class SnapcastClientService : Service() {
 
     private val serviceScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
-    private var wakeLock: PowerManager.WakeLock? = null
+    private val streamLocks by lazy { StreamingLocks(this, "SnapcastClient") }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -87,7 +85,7 @@ class SnapcastClientService : Service() {
         // La rete Wi-Fi in sospensione perde pacchetti a raffica, e in Snapcast
         // un pacchetto perso e' un buco udibile in tutte le stanze tranne
         // questa: il confronto lo fa l'orecchio dell'utente, non un contatore.
-        acquireWakeLock()
+        streamLocks.hold(LOCKS_TIMEOUT_MS)
 
         serviceScope.launch {
             SnapcastReceiver.streamStatus.collectLatest { status ->
@@ -120,25 +118,13 @@ class SnapcastClientService : Service() {
         }
     }
 
-    private fun acquireWakeLock() {
-        if (wakeLock != null) return
-        wakeLock = runCatching {
-            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-            pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "wfas:snapcast").apply {
-                setReferenceCounted(false)
-                acquire(WAKE_LOCK_TIMEOUT_MS)
-            }
-        }.getOrNull()
-    }
-
     override fun onDestroy() {
         // Il servizio puo' morire senza che nessuno abbia premuto Esci: sistema
         // a corto di memoria, app tolta dai recenti. Chiudere qui le connessioni
         // e' idempotente — chi ha premuto Esci le ha gia' chiuse — e evita di
         // lasciare socket aperti in un processo che sta finendo.
         runCatching { SnapcastReceiver.disconnect() }
-        runCatching { wakeLock?.takeIf { it.isHeld }?.release() }
-        wakeLock = null
+        streamLocks.release()
         serviceScope.cancel()
         stopForeground(STOP_FOREGROUND_REMOVE)
         NotificationCenter.cancel(this, NotificationCenter.ID_SNAPCAST)
@@ -151,6 +137,6 @@ class SnapcastClientService : Service() {
          * fermato, il telefono non deve restare sveglio per sempre. Otto ore
          * bastano a coprire una serata di musica.
          */
-        const val WAKE_LOCK_TIMEOUT_MS = 8L * 60L * 60L * 1000L
+        const val LOCKS_TIMEOUT_MS = 8L * 60L * 60L * 1000L
     }
 }

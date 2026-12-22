@@ -27,10 +27,8 @@
 package com.cuscus.wifiaudiostreaming
 
 import android.app.Service
-import android.content.Context
 import android.content.Intent
 import android.os.IBinder
-import android.os.PowerManager
 import com.cuscus.wifiaudiostreaming.rtp.RtpSession
 import com.cuscus.wifiaudiostreaming.rtp.RtpState
 import com.cuscus.wifiaudiostreaming.rtp.RtpStatus
@@ -44,7 +42,7 @@ import kotlinx.coroutines.launch
 class RtpClientService : Service() {
 
     private val serviceScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
-    private var wakeLock: PowerManager.WakeLock? = null
+    private val streamLocks by lazy { StreamingLocks(this, "RtpClient") }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -63,7 +61,7 @@ class RtpClientService : Service() {
             return START_NOT_STICKY
         }
 
-        acquireWakeLock()
+        streamLocks.hold(LOCKS_TIMEOUT_MS)
 
         serviceScope.launch {
             RtpSession.status.collectLatest { status ->
@@ -105,21 +103,9 @@ class RtpClientService : Service() {
         }
     }
 
-    private fun acquireWakeLock() {
-        if (wakeLock != null) return
-        wakeLock = runCatching {
-            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-            pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "wfas:rtp").apply {
-                setReferenceCounted(false)
-                acquire(WAKE_LOCK_TIMEOUT_MS)
-            }
-        }.getOrNull()
-    }
-
     override fun onDestroy() {
         runCatching { RtpSession.stop() }
-        runCatching { wakeLock?.takeIf { it.isHeld }?.release() }
-        wakeLock = null
+        streamLocks.release()
         serviceScope.cancel()
         stopForeground(STOP_FOREGROUND_REMOVE)
         NotificationCenter.cancel(this, NotificationCenter.ID_RTP)
@@ -127,6 +113,6 @@ class RtpClientService : Service() {
     }
 
     private companion object {
-        const val WAKE_LOCK_TIMEOUT_MS = 8L * 60L * 60L * 1000L
+        const val LOCKS_TIMEOUT_MS = 8L * 60L * 60L * 1000L
     }
 }
