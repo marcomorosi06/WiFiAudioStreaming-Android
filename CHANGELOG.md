@@ -10,6 +10,8 @@ the versions before 2.0.0 are on the GitHub releases page and in the app
 
 ### The app
 
+- The waves of the connected clients card follow the outline of the flower
+  they leave, instead of being circles around it.
 - The WFAS v3 widget on the home screen ("Paired servers") and the tiles
   of paired servers no longer say "Listening to" a server while nothing
   arrives from it. They took it from the app's screen and from the
@@ -82,6 +84,16 @@ the versions before 2.0.0 are on the GitHub releases page and in the app
     another address when it was reached by its address, as
     auto-connect does.
   - The messages and the versions of the protocols are unchanged.
+
+### Store listing
+
+- New store images (fastlane, also in the README) with the 2.0.0 interface,
+  after the Material 3 Expressive guidelines and the Google Play ones for
+  screenshots: 9:16, no device frames, short headlines, in the colours of
+  the app. Sending, listening, pairing, connected clients and sound presets,
+  the other protocols, the home screen widget and the themes. Screens drawn
+  from the sources of the app, some of them put together from its parts;
+  device names and addresses are examples.
 
 ## 2.0.0 - 2026-12-07
 

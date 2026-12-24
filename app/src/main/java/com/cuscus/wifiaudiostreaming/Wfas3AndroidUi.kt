@@ -831,10 +831,16 @@ private fun PeerRow(p: Wfas3Peer, index: Int, tone: Tone) {
     }
 }
 
-/** A shape in the middle and rings that leave it: serving. Rings only while somebody listens. */
+/**
+ * A shape in the middle and waves that leave it: serving. Each wave is the
+ * outline of the shape itself: it starts on its edge and grows with it.
+ * Waves only while somebody listens.
+ */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Beacon(tone: Tone, active: Boolean) {
+    val shape = if (active) MaterialShapes.Flower else MaterialShapes.VerySunny
+    val outline = remember(shape) { PolygonShape(shape) }
     val ambient = Motion.ambient()
     val waves = remember { List(3) { Animatable(0f) } }
     LaunchedEffect(active, ambient) {
@@ -852,31 +858,37 @@ private fun Beacon(tone: Tone, active: Boolean) {
             }
         }
     }
-    Box(Modifier.size(72.dp), contentAlignment = Alignment.Center) {
+    // The size of a wave when it leaves the shape, as a part of its full size.
+    val start = BEACON_SHAPE / BEACON_SIZE
+    Box(Modifier.size(BEACON_SIZE), contentAlignment = Alignment.Center) {
         waves.forEach { wave ->
             Box(
                 modifier = Modifier
-                    .size(72.dp)
+                    .size(BEACON_SIZE)
                     .graphicsLayer {
                         val v = wave.value
-                        val grow = 0.45f + 0.55f * v
+                        val grow = start + (1f - start) * v
                         scaleX = grow
                         scaleY = grow
                         alpha = if (v == 0f) 0f else (1f - v) * 0.7f
                     }
-                    .border(2.dp, tone.accent, CircleShape)
+                    .border(1.5.dp, tone.accent, outline)
             )
         }
         ShapeIcon(
             if (active) Icons.Rounded.GraphicEq else Icons.Rounded.Sensors,
             tone.accent,
             tone.container,
-            shape = if (active) MaterialShapes.Flower else MaterialShapes.VerySunny,
-            size = 48.dp,
+            shape = shape,
+            size = BEACON_SHAPE,
             iconSize = 24.dp
         )
     }
 }
+
+/** The beacon: its waves at their widest, and the shape they leave. */
+private val BEACON_SIZE = 72.dp
+private val BEACON_SHAPE = 48.dp
 
 private enum class PairStage { None, Opening, Code, Pin, Paired }
 
