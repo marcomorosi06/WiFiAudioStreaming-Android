@@ -85,6 +85,12 @@ the versions before 2.0.0 are on the GitHub releases page and in the app
     auto-connect does.
   - The messages and the versions of the protocols are unchanged.
 
+### Documentation
+
+- The README is rewritten: what the app does, how to start, and links. The
+  details moved to two new pages, USER_GUIDE.md and AUTOMATION.md, and the
+  whole security notice to SECURITY.md.
+
 ### Store listing
 
 - New store images (fastlane, also in the README) with the 2.0.0 interface,
