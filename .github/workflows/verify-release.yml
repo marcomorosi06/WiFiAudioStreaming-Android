@@ -46,8 +46,15 @@ jobs:
 
       - name: Get IzzyOnDroid's builder (rbtlog)
         run: |
-          git clone --quiet --filter=blob:none --no-checkout "$RBTLOG_REPOSITORY" rbtlog
-          git -C rbtlog -c advice.detachedHead=false checkout --quiet "$RBTLOG_COMMIT"
+          # Codeberg at times does not answer (HTTP 504): five tries, in about five minutes.
+          for try in 1 2 3 4 5; do
+            rm -rf rbtlog
+            if git clone --quiet --filter=blob:none --no-checkout "$RBTLOG_REPOSITORY" rbtlog &&
+              git -C rbtlog -c advice.detachedHead=false checkout --quiet "$RBTLOG_COMMIT"; then break; fi
+            if [ "$try" = 5 ]; then echo "::error::$RBTLOG_REPOSITORY does not answer: run this job again later"; exit 1; fi
+            sleep $((try * 30))
+          done
+          [ "$(git -C rbtlog rev-parse HEAD)" = "$RBTLOG_COMMIT" ]
           git -C rbtlog log -1 --format='rbtlog %H %ci %s'
           python3 -m venv venv
           venv/bin/pip install --quiet -r rbtlog/requirements.txt

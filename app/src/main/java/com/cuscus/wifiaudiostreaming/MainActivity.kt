@@ -184,7 +184,6 @@ class MainActivity : ComponentActivity() {
 
     private var onMicPermissionGranted: (() -> Unit)? = null
 
-    @RequiresApi(Build.VERSION_CODES.O)
     private val recordAudioPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { isGranted ->
             if (isGranted) {
@@ -626,7 +625,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    @RequiresApi(Build.VERSION_CODES.O)
     private fun startClientChecked(start: () -> Unit) {
         val needsMic = viewModel.appSettings.value?.sendClientMicrophone == true
         if (needsMic && !hasRecordAudioPermission()) {
