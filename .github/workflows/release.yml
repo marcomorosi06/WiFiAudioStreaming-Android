@@ -182,7 +182,7 @@ jobs:
       - name: Install the NDK and CMake
         run: |
           sdk="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
-          yes | "$sdk/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" "cmake;$CMAKE_VERSION" > /dev/null
+          ( yes || true ) | "$sdk/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" "cmake;$CMAKE_VERSION" > /dev/null
 
       - name: Lint the release variant
         run: ./gradlew :app:lintRelease --no-build-cache --no-configuration-cache --no-daemon
