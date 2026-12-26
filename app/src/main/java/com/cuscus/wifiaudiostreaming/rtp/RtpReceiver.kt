@@ -38,6 +38,7 @@ package com.cuscus.wifiaudiostreaming.rtp
 
 import com.cuscus.wifiaudiostreaming.NetworkManager
 import com.cuscus.wifiaudiostreaming.PcmPlaybackSink
+import com.cuscus.wifiaudiostreaming.applyOrClose
 import java.net.NetworkInterface
 
 /*
@@ -432,7 +433,7 @@ class RtpReceiver(
 
     private fun openSocket(): DatagramSocket {
         return if (source.isMulticast) {
-            MulticastSocket(source.port).apply {
+            MulticastSocket(source.port).applyOrClose {
                 soTimeout = 1000
                 reuseAddress = true
                 runCatching { receiveBufferSize = 1 shl 20 }
@@ -447,7 +448,7 @@ class RtpReceiver(
                 RtpLog.d("[RTP-RX] multicast ${source.address}:${source.port} iface=${iface?.name ?: "default"}")
             }
         } else {
-            DatagramSocket(null).apply {
+            DatagramSocket(null).applyOrClose {
                 reuseAddress = true
                 soTimeout = 1000
                 runCatching { receiveBufferSize = 1 shl 20 }

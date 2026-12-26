@@ -134,8 +134,7 @@ internal class AacAdtsEncoder private constructor(
                 setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 100_000)
             }
             val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
-            codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-            codec.start()
+            codec.startOrRelease(format, MediaCodec.CONFIGURE_FLAG_ENCODE)
             AacAdtsEncoder(codec, sampleRate, channels)
         }.getOrNull()
     }

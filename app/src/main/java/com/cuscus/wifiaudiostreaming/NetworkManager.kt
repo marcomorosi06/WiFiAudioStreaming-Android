@@ -185,6 +185,7 @@ object NetworkManager {
 
     private var streamingJob: Job? = null
     private var listeningJob: Job? = null
+    private var discoveryExpiryJob: Job? = null
     private var broadcastingJob: Job? = null
     private var originalMediaVolume: Int? = null
     private var micStreamingJob: Job? = null
@@ -883,13 +884,16 @@ object NetworkManager {
         return try {
             var isUnicast = false
             withTimeout(1000) { // Aspetta massimo 1 secondo
-                aSocket(SelectorManager(Dispatchers.IO)).udp()
-                    .bind(InetSocketAddress(NetAddr.wildcardFor(ip), 0)).use { sock ->
-                    val remoteAddress = InetSocketAddress(ip, port)
-                    sock.send(Datagram(buildPacket { writeText("MODE_PROBE") }, remoteAddress))
-                    val ack = sock.receive()
-                    if (ack.packet.readText().trim() == "UNICAST") {
-                        isUnicast = true
+                // Closing the socket does not close its selector.
+                SelectorManager(Dispatchers.IO).use { selector ->
+                    aSocket(selector).udp()
+                        .bind(InetSocketAddress(NetAddr.wildcardFor(ip), 0)).use { sock ->
+                        val remoteAddress = InetSocketAddress(ip, port)
+                        sock.send(Datagram(buildPacket { writeText("MODE_PROBE") }, remoteAddress))
+                        val ack = sock.receive()
+                        if (ack.packet.readText().trim() == "UNICAST") {
+                            isUnicast = true
+                        }
                     }
                 }
             }
@@ -938,18 +942,18 @@ object NetworkManager {
         var marker = false
 
         val groupIface = if (isMulticast) cable ?: MulticastNet.chooseSendInterface(wifiIface) else null
-        val socket = if (isMulticast) {
-            MulticastSocket().apply {
-                timeToLive = 4
-                groupIface?.let { networkInterface = it }
-            }
-        } else DatagramSocket()
-
         val destAddress = if (isMulticast) {
             MulticastNet.audioGroup(groupIface)
         } else {
             InetAddress.getByName(requireNotNull(clientIp))
         }
+
+        val socket = if (isMulticast) {
+            MulticastSocket().applyOrClose {
+                timeToLive = 4
+                groupIface?.let { networkInterface = it }
+            }
+        } else DatagramSocket()
 
         try {
             while (isActive) {
@@ -1113,9 +1117,13 @@ object NetworkManager {
         // Un server che sparisce senza dire BYE (app chiusa, WiFi staccato, crash)
         // resterebbe in lista per sempre. Il beacon arriva ogni 3s: dopo DISCOVERY_TTL_MS
         // senza notizie lo consideriamo andato.
-        scope.launch {
+        // One loop at a time: started again at every search and never stopped, they
+        // added up. It ends by itself once the search is over and the list is empty.
+        discoveryExpiryJob?.cancel()
+        discoveryExpiryJob = scope.launch {
             while (isActive) {
                 delay(2000)
+                if (!isListeningActive() && discoveredDevices.value.isEmpty()) break
                 val now = System.currentTimeMillis()
                 val current = discoveredDevices.value
                 val alive = current.filterValues { now - it.lastSeen <= DISCOVERY_TTL_MS }
@@ -1135,7 +1143,7 @@ object NetworkManager {
                     try {
                         val localIps = getAllLocalIpAddresses()
 
-                        socket = MulticastSocket(NetworkSettings.DISCOVERY_PORT).apply {
+                        socket = MulticastSocket(NetworkSettings.DISCOVERY_PORT).applyOrClose {
                             reuseAddress = true
                             getWifiNetworkInterface(networkInterfaceName)?.let { networkInterface = it }
                             MulticastNet.joinAllGroups(this)
@@ -1237,10 +1245,8 @@ object NetworkManager {
                     } catch (e: Exception) {
                         delay(5000)
                     } finally {
-                        try {
-                            socket?.let { MulticastNet.leaveAllGroups(it) }
-                            socket?.close()
-                        } catch (e: Exception) {}
+                        runCatching { socket?.let { MulticastNet.leaveAllGroups(it) } }
+                        runCatching { socket?.close() }
                     }
                 }
             } finally {
@@ -1287,7 +1293,7 @@ object NetworkManager {
 
             var socket: MulticastSocket? = null
             try {
-                socket = MulticastSocket().apply {
+                socket = MulticastSocket().applyOrClose {
                     timeToLive = 4
                     wifiIface?.let { networkInterface = it }
                 }
@@ -1402,7 +1408,7 @@ object NetworkManager {
             // The server's address, or the group when joined from a QR code: a
             // group of the link needs the interface to go out on.
             val destinationAddress = InetAddress.getByName(serverInfo.ip)
-            socket = if (destinationAddress.isMulticastAddress) MulticastSocket().apply {
+            socket = if (destinationAddress.isMulticastAddress) MulticastSocket().applyOrClose {
                 val iface = if (UsbLink.cableOnly()) UsbLink.activeInterface()
                     else MulticastNet.chooseSendInterface(getWifiNetworkInterface())
                 iface?.let { networkInterface = it }
@@ -1533,10 +1539,12 @@ object NetworkManager {
             var micRecord: AudioRecord? = null
             var sendSocket: BoundDatagramSocket? = null
             var hasError = false
+            // One for every socket of this session, closed with it: a selector left
+            // open keeps its descriptors for as long as the app runs.
+            val selectorManager = SelectorManager(Dispatchers.IO)
 
             try {
                 applyIpFamily(context)
-                val selectorManager = SelectorManager(Dispatchers.IO)
                 val channelConfigIn = if (channelConfig == "STEREO") AudioFormat.CHANNEL_IN_STEREO else AudioFormat.CHANNEL_IN_MONO
                 val audioFormat = AudioFormat.Builder()
                     .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
@@ -2044,7 +2052,7 @@ object NetworkManager {
 
                     val localAddress = InetSocketAddress(NetAddr.wildcardHost(), streamingPort)
                     applyProcessNetwork()
-                    sendSocket = aSocket(SelectorManager(Dispatchers.IO)).udp().bind(localAddress) { reuseAddress = true }
+                    sendSocket = aSocket(selectorManager).udp().bind(localAddress) { reuseAddress = true }
                     AppLog.d(TAG, "[SERVER][UNICAST] UDP socket bound to $localAddress, vpnActive=$vpnActive usbActive=$usbActive wifiNet=$wifiNet")
 
                     // Il producer parte subito: HTTP/RTP ricevono audio anche prima che
@@ -2376,6 +2384,7 @@ object NetworkManager {
                 activeMicRecord = null
 
                 try { sendSocket?.close() } catch (_: Exception) {}
+                runCatching { selectorManager.close() }
 
                 originalMediaVolume?.let {
                     val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -2561,8 +2570,8 @@ object NetworkManager {
                     var audioTrack: AudioTrack? = null
                     var socket: BoundDatagramSocket? = null
                     var recovery: LinkRecovery? = null
+                    val selectorManager = SelectorManager(Dispatchers.IO)
                     try {
-                        val selectorManager = SelectorManager(Dispatchers.IO)
                         val advSettings = SettingsDataStore(context).settingsFlow.first()
                         val channelConfigOut = if (channelConfig == "STEREO") AudioFormat.CHANNEL_OUT_STEREO else AudioFormat.CHANNEL_OUT_MONO
                         val frameSize = if (channelConfig == "STEREO") 4 else 2
@@ -3068,7 +3077,8 @@ object NetworkManager {
                         }
                     } finally {
                         LinkMetrics.stop()
-                        audioTrack?.stop()
+                        // stop() throws on a track that never played: the rest must run anyway.
+                        runCatching { audioTrack?.stop() }
                         audioTrack?.release()
                         // Reset ambient visualizer so the background fades cleanly
                         com.cuscus.wifiaudiostreaming.dsp.AmbientSpectrumAnalyzer.reset()
@@ -3081,6 +3091,7 @@ object NetworkManager {
                             }
                         }
                         socket?.close()
+                        runCatching { selectorManager.close() }
                         if (recovery?.lost == true && renew == null && localPort != null) {
                             oweBye(serverInfo.ip, serverInfo.port, localPort)
                         }
@@ -3093,7 +3104,7 @@ object NetworkManager {
                     try {
                         multicastLock.acquire()
                         connectionStatus.value = context.getString(R.string.status_joining_multicast)
-                        fun openGroup() = MulticastSocket(null).apply {
+                        fun openGroup() = MulticastSocket(null).applyOrClose {
                             reuseAddress = true
                             bind(java.net.InetSocketAddress(serverInfo.port))
                             runCatching { receiveBufferSize = 128 * 1024 }
@@ -3469,7 +3480,8 @@ object NetworkManager {
                         }
                     } finally {
                         LinkMetrics.stop()
-                        audioTrack?.stop()
+                        // stop() throws on a track that never played: the rest must run anyway.
+                        runCatching { audioTrack?.stop() }
                         audioTrack?.release()
                         // Reset ambient visualizer so the background fades cleanly
                         com.cuscus.wifiaudiostreaming.dsp.AmbientSpectrumAnalyzer.reset()
@@ -3690,7 +3702,7 @@ object NetworkManager {
         try {
             // SO_REUSEADDR: connections of the previous session still in
             // TIME_WAIT must not keep the port from opening again.
-            serverSocket = java.net.ServerSocket().apply {
+            serverSocket = java.net.ServerSocket().applyOrClose {
                 reuseAddress = true
                 bind(if (cableAddress != null) java.net.InetSocketAddress(cableAddress, port) else java.net.InetSocketAddress(port))
             }
@@ -3761,8 +3773,7 @@ object NetworkManager {
                             }
 
                             val codec = android.media.MediaCodec.createEncoderByType(android.media.MediaFormat.MIMETYPE_AUDIO_AAC)
-                            codec.configure(format, null, null, android.media.MediaCodec.CONFIGURE_FLAG_ENCODE)
-                            codec.start()
+                            codec.startOrRelease(format, android.media.MediaCodec.CONFIGURE_FLAG_ENCODE)
 
                             val bufferInfo = android.media.MediaCodec.BufferInfo()
                             try {
@@ -3811,9 +3822,8 @@ object NetworkManager {
                             } catch (e: Exception) {
                                 AppLog.d(TAG, "HTTP client disconnected (broken pipe)")
                             } finally {
-                                codec.stop()
-                                codec.release()
-
+                                runCatching { codec.stop() }
+                                runCatching { codec.release() }
                             }
                         } else {
                             // --- LA PAGINA WEB ---

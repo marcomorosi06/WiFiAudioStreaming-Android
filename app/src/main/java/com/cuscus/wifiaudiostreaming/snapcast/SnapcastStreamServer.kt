@@ -17,6 +17,7 @@
 
 package com.cuscus.wifiaudiostreaming.snapcast
 
+import com.cuscus.wifiaudiostreaming.applyOrClose
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -72,7 +73,7 @@ class SnapcastStreamServer(
         state.addListener(this)
         acceptJob = scope.launch(Dispatchers.IO) {
             val socket = runCatching {
-                ServerSocket().apply {
+                ServerSocket().applyOrClose {
                     reuseAddress = true
                     bind(InetSocketAddress(port))
                 }

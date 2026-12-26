@@ -21,6 +21,7 @@ import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import android.os.Build
+import com.cuscus.wifiaudiostreaming.startOrRelease
 import java.nio.ByteBuffer
 
 data class SnapcastAudioFormat(
@@ -177,8 +178,7 @@ class SnapcastMediaCodecEncoder private constructor(
                 setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, format.bytesPerMs * chunkMs * 2)
             }
             val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_FLAC)
-            codec.configure(mediaFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-            codec.start()
+            codec.startOrRelease(mediaFormat, MediaCodec.CONFIGURE_FLAG_ENCODE)
             SnapcastMediaCodecEncoder(
                 codecName = SnapcastCodecs.FLAC,
                 outputFormat = format,
@@ -201,8 +201,7 @@ class SnapcastMediaCodecEncoder private constructor(
                     setInteger(MediaFormat.KEY_BITRATE_MODE, MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR)
                 }
                 val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_OPUS)
-                codec.configure(mediaFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-                codec.start()
+                codec.startOrRelease(mediaFormat, MediaCodec.CONFIGURE_FLAG_ENCODE)
                 SnapcastMediaCodecEncoder(
                     codecName = SnapcastCodecs.OPUS,
                     outputFormat = format,

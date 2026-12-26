@@ -42,6 +42,7 @@ package com.cuscus.wifiaudiostreaming.snapcast
  */
 
 
+import com.cuscus.wifiaudiostreaming.applyOrClose
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -458,7 +459,7 @@ class SnapcastBrowser(
             var heard = 0
             try {
                 val group = InetAddress.getByName(MDNS_ADDR)
-                socket = MulticastSocket(null).apply {
+                socket = MulticastSocket(null).applyOrClose {
                     reuseAddress = true
                     bind(InetSocketAddress(MDNS_PORT))
                     soTimeout = 1000

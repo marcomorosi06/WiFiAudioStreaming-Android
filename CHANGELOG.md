@@ -106,6 +106,12 @@ that applies here: this app has no command line.
   no longer go into cloud backups and device transfers.
 - Fixed: sending only the microphone right after installing the app no
   longer closes it.
+- Fixed: things the app opened and never gave back, so that a phone that ran
+  it for days used a little more each time. Every WFAS v2 session, sent or
+  received, and every check of a server's mode left a network selector open;
+  every search for devices left one more background check running, once every
+  2 seconds. A socket or an audio codec whose setup fails is closed too, also
+  while the app tries again after a drop. The protocols are unchanged.
 
 ### Network, sound and other devices
 

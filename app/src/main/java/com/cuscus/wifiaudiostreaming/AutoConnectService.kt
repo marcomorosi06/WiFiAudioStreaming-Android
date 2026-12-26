@@ -134,15 +134,17 @@ class AutoConnectService : Service() {
                 var matchedEntry: AutoConnectEntry? = null
                 val multicastLock = wifiManager.createMulticastLock("auto_connect_multicast_lock")
                 multicastLock.setReferenceCounted(false)
+                var openSocket: MulticastSocket? = null
 
                 try {
                     multicastLock.acquire()
                     NetAddr.configureFamily(NetAddr.Family.fromKey(prefs.ipFamily))
-                    val socket = MulticastSocket(null).apply {
+                    val socket = MulticastSocket(null).applyOrClose {
                         reuseAddress = true
                         bind(InetSocketAddress(9091))
                         soTimeout = 5000
                     }
+                    openSocket = socket
 
                     try {
                         val interfaces = NetworkInterface.getNetworkInterfaces().toList()
@@ -257,8 +259,11 @@ class AutoConnectService : Service() {
                     } catch (e: Exception) {}
 
                 } catch (e: Exception) {
+                    // Closed before the wait, or every new try would leave one more.
+                    runCatching { openSocket?.close() }
                     delay(3000)
                 } finally {
+                    runCatching { openSocket?.close() }
                     if (multicastLock.isHeld) {
                         multicastLock.release()
                     }

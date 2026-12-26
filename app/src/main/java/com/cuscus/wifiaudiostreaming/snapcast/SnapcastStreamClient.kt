@@ -41,6 +41,8 @@ import android.media.MediaCodec
 import android.media.MediaFormat
 import android.os.Build
 import com.cuscus.wifiaudiostreaming.PcmPlaybackSink
+import com.cuscus.wifiaudiostreaming.applyOrClose
+import com.cuscus.wifiaudiostreaming.startOrRelease
 
 /*
  * Portato dall'app desktop: stesso file, stesso protocollo.
@@ -198,7 +200,7 @@ class SnapcastStreamClient(
         publish(SnapStreamStatus(state = SnapStreamState.CONNECTING, server = server))
         var timeJob: Job? = null
         try {
-            val sock = Socket().apply {
+            val sock = Socket().applyOrClose {
                 connect(InetSocketAddress(server.host, server.streamPort), 5000)
                 tcpNoDelay = true
             }
@@ -656,8 +658,7 @@ class SnapcastFlacDecoder private constructor(
                     fmt.setInteger(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
                 }
                 val mc = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_AUDIO_FLAC)
-                mc.configure(fmt, null, null, 0)
-                mc.start()
+                mc.startOrRelease(fmt, 0)
                 SnapLog.d("[Snapcast/flac] open: $rate Hz, $channels ch")
                 SnapcastFlacDecoder(rate, channels, mc)
             }.getOrElse {
