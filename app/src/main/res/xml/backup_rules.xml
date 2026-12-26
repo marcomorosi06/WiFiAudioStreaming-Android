@@ -25,9 +25,18 @@
     accepted (SecurityNotice). It stays on the phone: a restored phone shows
     the notice again before WFAS v3 can run.
 -->
+<!--
+    snapcast-state.json lists the devices that connected to the Snapcast server
+    of this phone (name, MAC and IP address, volume): data of other devices, of
+    no use elsewhere. The two wfas_snapcast files hold the random identifiers of
+    this phone: a copy on another phone would make the two look like one.
+-->
 <full-backup-content>
     <exclude domain="sharedpref" path="wfas_secrets.xml" />
     <exclude domain="file" path="datastore/" />
     <exclude domain="sharedpref" path="wfas3_access.xml" />
     <exclude domain="sharedpref" path="security_notice.xml" />
+    <exclude domain="file" path="snapcast-state.json" />
+    <exclude domain="sharedpref" path="wfas_snapcast_client.xml" />
+    <exclude domain="sharedpref" path="wfas_snapcast_server.xml" />
 </full-backup-content>

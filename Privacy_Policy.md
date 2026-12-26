@@ -73,6 +73,8 @@ tethering link), and only while you use the related feature.
   on the network with your device name (mDNS/DNS-SD) and searches for DLNA
   renderers (SSDP). A Snapcast server started on the phone identifies itself
   with a random identifier generated once, not with a hardware identifier.
+  As a Snapcast client the app tells the server another random identifier, the
+  phone model, the kind of system and its processor type.
 - **Security modes** (WFAS v2): in **Off** mode any device on the network can connect
   and listen. In **Ask** mode you approve each device. In **Key** mode a
   device must prove it knows the key; the key itself never travels.
@@ -124,6 +126,15 @@ The app makes no other connection to the internet.
   the quick settings, in the widget and, as launcher shortcuts, in your home
   screen app, which keeps its own copy of a shortcut you pin.
 - **Random identifiers** for Snapcast (client and server), generated once.
+  Excluded from cloud backup and device transfer.
+- **Snapcast devices seen by the server** (`snapcast-state.json`, in the app's
+  private storage): for each device that connected to the Snapcast server of
+  this phone, its identifier (often its MAC address), name, IP address, system,
+  volume, latency and group, so that they are there the next time. It stays
+  until you clear the app's storage. Excluded from cloud backup and device
+  transfer.
+- **Small switches**: the log switch, whether something is streaming (for the
+  tiles) and whether the security notice was accepted.
 - No audio is recorded or saved: audio is processed in memory while
   streaming and discarded.
 - When you copy a key, a token or a URI that contains one, the app marks the
@@ -168,6 +179,11 @@ together with the app version they apply to.
 
 ---
 
-## 7. Contact
+## 7. Who makes the app, and contact
+
+The app is made by Marco Morosi, as a free and open source project. The
+developer receives no data from the app: what is described above stays on
+your devices and your network, or goes to GitHub for the update check. If you
+write an email, your address and message are used only to answer you.
 
 For questions about this policy: **marcomorosi.dev@gmail.com**

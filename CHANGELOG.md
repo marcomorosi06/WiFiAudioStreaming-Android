@@ -101,6 +101,9 @@ that applies here: this app has no command line.
   wallpaper colours are off.
 - WFAS v2 is kept as legacy, off by default.
 - Keys stay on the phone, out of backups. New connection sounds.
+- Privacy: the list of the devices that connected to the Snapcast server of
+  the phone (names, MAC and IP addresses) and its random Snapcast identifiers
+  no longer go into cloud backups and device transfers.
 - Fixed: sending only the microphone right after installing the app no
   longer closes it.
 
