@@ -46,15 +46,23 @@ jobs:
 
       - name: Get IzzyOnDroid's builder (rbtlog)
         run: |
-          # Codeberg at times does not answer (HTTP 504): five tries, in about five minutes.
+          # Only the builder: one commit, without the logs and recipes of the other
+          # apps (thousands of files, and Codeberg answered HTTP 504 to the whole).
+          # Five tries, in about five minutes.
           for try in 1 2 3 4 5; do
             rm -rf rbtlog
-            if git clone --quiet --filter=blob:none --no-checkout "$RBTLOG_REPOSITORY" rbtlog &&
+            git init --quiet rbtlog
+            git -C rbtlog remote add origin "$RBTLOG_REPOSITORY"
+            git -C rbtlog config remote.origin.promisor true
+            git -C rbtlog config remote.origin.partialclonefilter blob:none
+            git -C rbtlog sparse-checkout set --no-cone '/*' '!/logs/' '!/recipes/'
+            if git -C rbtlog fetch --quiet --depth 1 --filter=blob:none origin "$RBTLOG_COMMIT" &&
               git -C rbtlog -c advice.detachedHead=false checkout --quiet "$RBTLOG_COMMIT"; then break; fi
             if [ "$try" = 5 ]; then echo "::error::$RBTLOG_REPOSITORY does not answer: run this job again later"; exit 1; fi
             sleep $((try * 30))
           done
           [ "$(git -C rbtlog rev-parse HEAD)" = "$RBTLOG_COMMIT" ]
+          mkdir -p rbtlog/recipes
           git -C rbtlog log -1 --format='rbtlog %H %ci %s'
           python3 -m venv venv
           venv/bin/pip install --quiet -r rbtlog/requirements.txt
