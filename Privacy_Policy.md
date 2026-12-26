@@ -73,6 +73,9 @@ tethering link), and only while you use the related feature.
   on the network with your device name (mDNS/DNS-SD) and searches for DLNA
   renderers (SSDP). A Snapcast server started on the phone identifies itself
   with a random identifier generated once, not with a hardware identifier.
+  As Snapcast servers do, it shows its status to whoever asks on the control
+  port: that identifier, the phone model, IP address and system, and the name,
+  MAC and IP address and system of each device that connected to it.
   As a Snapcast client the app tells the server another random identifier, the
   phone model, the kind of system and its processor type.
 - **Security modes** (WFAS v2): in **Off** mode any device on the network can connect
