@@ -1,3 +1,4 @@
+import com.android.build.api.artifact.SingleArtifact
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import java.security.MessageDigest
 
@@ -358,3 +359,57 @@ tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(verifyLicence
 // The release APK is packaged only after its inventory is checked.
 tasks.matching { it.name == "packageRelease" }.configureEach { dependsOn(checkLicenceInventory) }
 tasks.named("check") { dependsOn(checkLicenceInventory) }
+
+// --- Permissions the app must never have ------------------------------------
+// The manifests of the libraries are merged into the app's: a dependency could
+// add a permission without a word. This check reads the merged manifest of
+// every variant and stops the build if one of these shows up. The permissions
+// the app does ask for are in AndroidManifest.xml and in Privacy_Policy.md.
+abstract class VerifyPermissions : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val mergedManifest: RegularFileProperty
+
+    @TaskAction
+    fun verify() {
+        val manifest = mergedManifest.get().asFile.readText()
+        val found = FORBIDDEN.filter { manifest.contains("\"android.permission.$it\"") }
+        if (found.isNotEmpty()) {
+            throw GradleException(
+                "The merged manifest asks for permissions the app must not have: $found.\n" +
+                    "Remove them in app/src/main/AndroidManifest.xml with tools:node=\"remove\", " +
+                    "or drop the dependency that declares them."
+            )
+        }
+    }
+
+    companion object {
+        val FORBIDDEN = listOf(
+            // Location: Privacy_Policy.md says the app does not ask for it.
+            "ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION", "ACCESS_BACKGROUND_LOCATION",
+            "NEARBY_WIFI_DEVICES", "ACCESS_MEDIA_LOCATION",
+            // Files and media.
+            "READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE", "MANAGE_EXTERNAL_STORAGE",
+            "READ_MEDIA_AUDIO", "READ_MEDIA_IMAGES", "READ_MEDIA_VIDEO", "READ_MEDIA_VISUAL_USER_SELECTED",
+            // People, phone and messages.
+            "READ_CONTACTS", "WRITE_CONTACTS", "GET_ACCOUNTS", "READ_CALENDAR", "WRITE_CALENDAR",
+            "READ_PHONE_STATE", "READ_PHONE_NUMBERS", "CALL_PHONE", "READ_CALL_LOG",
+            "READ_SMS", "RECEIVE_SMS", "SEND_SMS", "BODY_SENSORS", "ACTIVITY_RECOGNITION",
+            // Other apps.
+            "QUERY_ALL_PACKAGES", "REQUEST_INSTALL_PACKAGES", "SYSTEM_ALERT_WINDOW", "PACKAGE_USAGE_STATS"
+        )
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        val name = variant.name.replaceFirstChar { it.uppercase() }
+        val verify = tasks.register<VerifyPermissions>("verify${name}Permissions") {
+            group = "verification"
+            description = "Fails if the merged ${variant.name} manifest asks for a permission the app must not have"
+            mergedManifest.set(variant.artifacts.get(SingleArtifact.MERGED_MANIFEST))
+        }
+        tasks.matching { it.name == "assemble$name" || it.name == "bundle$name" }
+            .configureEach { dependsOn(verify) }
+    }
+}

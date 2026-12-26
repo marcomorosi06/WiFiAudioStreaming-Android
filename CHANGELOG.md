@@ -6,102 +6,7 @@ the versions before 2.0.0 are on the GitHub releases page and in the app
 (What's new); the notes shown by app stores are in
 `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`.
 
-## Unreleased
-
-### The app
-
-- The waves of the connected clients card follow the outline of the flower
-  they leave, instead of being circles around it.
-- The WFAS v3 widget on the home screen ("Paired servers") and the tiles
-  of paired servers no longer say "Listening to" a server while nothing
-  arrives from it. They took it from the app's screen and from the
-  "streaming" flag, which is set as soon as the client starts searching,
-  stayed set while a server gone quiet was waited for, and outlived a
-  process that was killed. Now the engine itself tells them the session
-  (V3Access.setClient), also while the app is closed: "Listening to" only
-  while connected, "Connecting to" while searching or waiting (a tap still
-  stops it), and a session left by a process that is gone is not shown.
-  The protocol is unchanged.
-- Fewer short cuts while listening with the screen off (issue #13). The
-  WFAS v2 client took no lock at all, and the RTP and Snapcast ones kept
-  the CPU awake but not the Wi-Fi radio: now all three hold a wake lock and
-  the Wi-Fi locks, as the WFAS v3 client already did, and the server takes
-  the high performance Wi-Fi lock too. They are released when the session
-  ends, after 8 hours for RTP and Snapcast, and while a WFAS v2 group has
-  been silent for 5 minutes. From Android 14 the system honours the Wi-Fi
-  locks only with the screen on. No new permission; the protocols are
-  unchanged.
-- DLNA (desktop issue #18), the same in both apps:
-  - "Automatic" now prefers WAV to raw LPCM: the same samples, but some
-    receivers list LPCM and do not play it. A format that a receiver refuses,
-    or that stops before it ever played, gives way to the next one. A format
-    chosen by hand is still the only one tried.
-  - While nothing plays, the receiver gets silence instead of no data, so it
-    switches its input at once and keeps the stream in a pause. The silence
-    replaces the missing audio, so pauses do not add delay.
-  - With several networks or a VPN, the receiver is given the address on the
-    network it shares with this device.
-- WFAS v3 sounds cleaner on the receiving side. Nothing changes on the
-  network: a device with this version plays with one without it.
-  - A lost PCM packet is hidden, by repeating the last period of the sound,
-    instead of making the audio jump ahead with a click. Gaps up to 60 ms are
-    filled; longer ones fade out. A packet that comes late no longer plays
-    out of order.
-  - The small corrections of the playout speed no longer drop or repeat a
-    single sample: that was a faint crackle, for the first 15 to 20 seconds of
-    every connection and all the time on a busy Wi-Fi. The playout now also
-    starts on time, so most of them are not needed.
-  - Concealed audio no longer counts as network jitter, which raised the
-    latency after a loss.
-  - Audio captured at a rate other than that of the stream (Opus always runs
-    at 48 kHz) keeps its treble: a proper resampler replaces the linear one.
-- IPv6-only networks (desktop issue #19), the same in both apps:
-  - The address a device gives itself for 464XLAT (CLAT, 192.0.0.0/29) no
-    longer counts as an IPv4 network: the phone could show,
-    and put in a QR code, an address nobody can reach. On a Wi-Fi without
-    IPv4 it now shows its IPv6 address, not the one of mobile data.
-  - RTP goes to the IPv6 group [ff02::5746] when there is no IPv4, as the
-    WFAS v2 audio already did, and the SDP describes IPv6 addresses.
-  - The QR code of a multicast server names the group really used.
-  - "IP version" in the network settings: automatic, IPv4 only or IPv6
-    only, for WFAS v2, discovery and RTP.
-  - The list of network interfaces also shows those with IPv6 only.
-  - WFAS_PROTOCOL.md describes the IPv6 group, in use since 1.2. The
-    packets and the protocol version are unchanged.
-- The stream resumes by itself after the network drops, for instance when a
-  phone hotspot loses the computer (desktop issue #21), the same in both apps:
-  - WFAS v2: the receiving side waits up to 10 minutes instead of
-    disconnecting after 3 seconds, and goes on with the same session, without
-    asking anything. Before, the server also stayed busy with the lost
-    device and refused it when it came back. A sending device that loses
-    its own network waits in the same way. After a loss, a session without
-    a key resumes only on the same network, and the microphone is held until
-    then. With several auto-connect addresses the wait is 30 seconds.
-  - WFAS v2 multicast: the groups are joined again after a drop.
-  - Discovery and auto-connect hear a network that comes up after they
-    started. Before, a list opened while the Wi-Fi was down stayed empty.
-  - WFAS v3 already did this. Now it also finds a server that comes back with
-    another address when it was reached by its address, as
-    auto-connect does.
-  - The messages and the versions of the protocols are unchanged.
-
-### Documentation
-
-- The README is rewritten: what the app does, how to start, and links. The
-  details moved to two new pages, USER_GUIDE.md and AUTOMATION.md, and the
-  whole security notice to SECURITY.md.
-
-### Store listing
-
-- New store images (fastlane, also in the README) with the 2.0.0 interface,
-  after the Material 3 Expressive guidelines and the Google Play ones for
-  screenshots: 9:16, no device frames, short headlines, in the colours of
-  the app. Sending, listening, pairing, connected clients and sound presets,
-  the other protocols, the home screen widget and the themes. Screens drawn
-  from the sources of the app, some of them put together from its parts;
-  device names and addresses are examples.
-
-## 2.0.0 - 2026-12-07
+## 2.0.0 - 2026-12-26
 
 2.0.0 because WFAS v3, the new default, does not talk to 1.x: a phone with
 2.0 and a computer with 1.x (or the other way round) connect only after one
@@ -173,6 +78,8 @@ that applies here: this app has no command line.
   opens the right page and shows the group. On a tablet or an unfolded
   phone the list and the page sit side by side. The titles use a subset of
   Google Sans Flex.
+- The waves of the connected clients card follow the outline of the flower
+  they leave, instead of being circles around it.
 - Links, NFC tags and automation apps can start the server or connect to a
   paired server with WFAS v3; pairing always stays in the app.
 - WFAS v3 outside the app: a Last server tile, a tile for each paired
@@ -182,6 +89,10 @@ that applies here: this app has no command line.
   tile (Android 13 and later) or pins its shortcut. They read a snapshot of
   the pairings (slot and name, no keys) that is never backed up, and every
   request is checked again against the pairings before anything connects.
+- The WFAS v3 widget and tiles say "Listening to" only while connected and
+  "Connecting to" while searching or waiting (a tap still stops it), also
+  with the app closed. The engine itself tells them the session, and a
+  session left by a process that is gone is not shown.
 - The client tile and widget of WFAS v2 are now called "Client Manager
   (WFAS v2)"; without a fixed address the tile only opens the app (it used
   to play the last v3 server: the Last server tile does that now). The
@@ -192,6 +103,68 @@ that applies here: this app has no command line.
 - Keys stay on the phone, out of backups. New connection sounds.
 - Fixed: sending only the microphone right after installing the app no
   longer closes it.
+
+### Network, sound and other devices
+
+- The stream resumes by itself after the network drops, for instance when a
+  phone hotspot loses the computer (desktop issue #21), the same in both apps:
+  - WFAS v2: the receiving side waits up to 10 minutes instead of
+    disconnecting after 3 seconds, and goes on with the same session, without
+    asking anything. Before, the server also stayed busy with the lost
+    device and refused it when it came back. A sending device that loses
+    its own network waits in the same way. After a loss, a session without
+    a key resumes only on the same network, and the microphone is held until
+    then. With several auto-connect addresses the wait is 30 seconds.
+  - WFAS v2 multicast: the groups are joined again after a drop.
+  - Discovery and auto-connect hear a network that comes up after they
+    started. Before, a list opened while the Wi-Fi was down stayed empty.
+  - WFAS v3 does the same, and also finds a server that comes back with another
+    address when it was reached by its address, as auto-connect does.
+  - The messages and the versions of the protocols are unchanged.
+- Fewer short cuts while listening with the screen off (issue #13). The
+  WFAS v2 client took no lock at all, and the RTP and Snapcast ones kept
+  the CPU awake but not the Wi-Fi radio: now all three hold a wake lock and
+  the Wi-Fi locks, as the WFAS v3 client already did, and the server takes
+  the high performance Wi-Fi lock too. They are released when the session
+  ends, after 8 hours for RTP and Snapcast, and while a WFAS v2 group has
+  been silent for 5 minutes. From Android 14 the system honours the Wi-Fi
+  locks only with the screen on. No new permission; the protocols are
+  unchanged.
+- The receiving side of WFAS v3 hides what the network loses:
+  - A lost PCM packet is hidden, by repeating the last period of the sound,
+    instead of making the audio jump ahead with a click. Gaps up to 60 ms are
+    filled; longer ones fade out. A packet that comes late never plays out of
+    order.
+  - The small corrections of the playout speed do not drop or repeat single
+    samples, which would be a faint crackle, and the playout starts on time,
+    so most of them are not needed.
+  - Concealed audio does not count as network jitter, so a loss does not raise
+    the latency.
+  - Audio captured at a rate other than that of the stream (Opus always runs
+    at 48 kHz) keeps its treble, with a proper resampler.
+- IPv6-only networks (desktop issue #19), the same in both apps:
+  - The address a device gives itself for 464XLAT (CLAT, 192.0.0.0/29) no
+    longer counts as an IPv4 network: the phone could show,
+    and put in a QR code, an address nobody can reach. On a Wi-Fi without
+    IPv4 it now shows its IPv6 address, not the one of mobile data.
+  - RTP goes to the IPv6 group [ff02::5746] when there is no IPv4, as the
+    WFAS v2 audio already did, and the SDP describes IPv6 addresses.
+  - The QR code of a multicast server names the group really used.
+  - "IP version" in the network settings: automatic, IPv4 only or IPv6
+    only, for WFAS v2, discovery and RTP.
+  - The list of network interfaces also shows those with IPv6 only.
+  - WFAS_PROTOCOL.md describes the IPv6 group, in use since 1.2. The
+    packets and the protocol version are unchanged.
+- DLNA (desktop issue #18), the same in both apps:
+  - "Automatic" now prefers WAV to raw LPCM: the same samples, but some
+    receivers list LPCM and do not play it. A format that a receiver refuses,
+    or that stops before it ever played, gives way to the next one. A format
+    chosen by hand is still the only one tried.
+  - While nothing plays, the receiver gets silence instead of no data, so it
+    switches its input at once and keeps the stream in a pause. The silence
+    replaces the missing audio, so pauses do not add delay.
+  - With several networks or a VPN, the receiver is given the address on the
+    network it shares with this device.
 
 ### Size
 
@@ -242,6 +215,12 @@ that applies here: this app has no command line.
   builder (rbtlog) rebuild it from `.github/izzyondroid/`; and drafts a release
   only if the three APKs are byte-identical (a diffoscope report otherwise),
   with the source archive and a build provenance attestation.
+- Before anything is built, the unit tests must pass, and a tag is refused
+  when this file still has an "Unreleased" section or an old date, or when
+  the store notes are longer than the 500 characters the stores show.
+- Every build fails if the merged manifest asks for a permission the app must
+  not have (location, storage, contacts, phone and others), which a library
+  could add without a word.
 - `verify-release.yml` rebuilds every published release exactly as
   IzzyOnDroid's verification server will.
 - `scripts/sign-release.sh` signs the APK on your computer without
@@ -251,4 +230,16 @@ that applies here: this app has no command line.
 - `scripts/write-gradle-verification.sh` writes
   `scripts/gradle-verification-metadata.xml` (copied into `gradle/` only for
   release builds).
-- New `BUILDING.md`, `SECURITY.md` and this file.
+- New `BUILDING.md`, `SECURITY.md` and this file. The README is rewritten: what
+  the app does, how to start, and links. The details moved to two new pages,
+  `USER_GUIDE.md` and `AUTOMATION.md`, and the whole security notice to
+  `SECURITY.md`.
+- New store images (fastlane, also in the README) with the 2.0.0 interface,
+  after the Material 3 Expressive guidelines and the Google Play ones for
+  screenshots: 9:16, no device frames, short headlines, in the colours of
+  the app. Sending, listening, pairing, connected clients and sound presets,
+  the other protocols, the home screen widget and the themes. Screens drawn
+  from the sources of the app, some of them put together from its parts;
+  device names and addresses are examples.
+- The store description covers WFAS v3 and says that its encryption is
+  experimental.

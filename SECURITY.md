@@ -46,6 +46,9 @@ Only the latest release gets fixes.
   files; licence texts against `scripts/licence-copies.lock`; Gradle's
   downloads against `scripts/gradle-verification-metadata.xml`; the Gradle
   wrapper against Gradle's checksums. GitHub Actions are pinned by commit.
+- The unit tests must pass before anything is built, and every build stops if
+  a library adds a permission the app must not have, such as location, storage
+  or contacts (`verifyReleasePermissions`).
 - The APK is reproducible: it is built twice, from different folders, time
   zones and umasks, and IzzyOnDroid's own builder rebuilds it from
   `.github/izzyondroid/`; the three must be byte-identical before a draft

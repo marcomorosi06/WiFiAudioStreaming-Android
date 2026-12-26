@@ -40,6 +40,10 @@ extra or changed file stops it.
   each ABI (`lib/<abi>/<name>.so`) is in `licence-inventory.lock`, with texts
   that exist, and the lock names nothing the APK no longer has.
 
+The build also stops if the merged manifest asks for a permission the app must
+not have (location, storage, contacts and others), as a new library could add
+one: `verifyReleasePermissions`, with the list in `app/build.gradle.kts`.
+
 **When a dependency changes**, the release build says what is missing. Then:
 
 1. `./gradlew :app:checkLicenceInventory -PwriteLicenceInventory=true`
@@ -101,15 +105,16 @@ NDK and CMake above. Read each result before committing it.
 ### Each release
 
 1. **Version.** `versionName` (MAJOR.MINOR.PATCH) and a higher `versionCode`
-   in `app/build.gradle.kts`; a `## <version> - <YYYY-MM-DD>` section in
-   `CHANGELOG.md`; the first entry of `Changelog.kt` with that version; the
+   in `app/build.gradle.kts`; `## Unreleased` of `CHANGELOG.md` turned into
+   `## <version> - <YYYY-MM-DD>`, with the date of the commit you will tag; the first entry of `Changelog.kt` with that version; the
    notes for the stores in
-   `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`.
+   `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`, 500
+   characters at most. Run `./gradlew check` before the commit.
 2. **Tag.** `git tag v<version> && git push origin v<version>`. The *Release*
    workflow checks the tag, the WFAS v3 module, the licences and the pinned
-   files; runs lint; builds the unsigned APK twice in IzzyOnDroid's
-   environment (Debian bookworm, OpenJDK 17, NDK 27.2.12479018, CMake
-   3.22.1), the second time from another folder, time zone and umask, on two
+   files; runs the unit tests, without which nothing is built, and lint;
+   builds the unsigned APK twice in IzzyOnDroid's environment (Debian
+   bookworm, OpenJDK 17, NDK 27.2.12479018, CMake 3.22.1), the second time from another folder, time zone and umask, on two
    CPU cores; has IzzyOnDroid's own builder
    ([rbtlog](https://codeberg.org/IzzyOnDroid/rbtlog)) rebuild it from
    `.github/izzyondroid/`; and only if the three are byte-identical leaves the

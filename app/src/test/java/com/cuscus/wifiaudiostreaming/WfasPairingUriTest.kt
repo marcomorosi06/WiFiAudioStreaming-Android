@@ -189,7 +189,8 @@ class WfasPairingUriTest {
         assertTrue(uri.contains('#'))
         assertFalse(uri.substringBefore('#').contains('?'))
         assertEquals(
-            "https://${WfasPairingUri.APPLINK_HOST}${WfasPairingUri.APPLINK_PATH}",
+            // With the slash the app has always written: parse() takes both forms.
+            "https://${WfasPairingUri.APPLINK_HOST}${WfasPairingUri.APPLINK_PATH}/",
             uri.substringBefore('#')
         )
         assertFalse(uri.substringBefore('#').contains(key))
@@ -215,7 +216,7 @@ class WfasPairingUriTest {
             mcastEpoch = 7L,
             italian = true
         )
-        assertTrue(uri.startsWith("https://${WfasPairingUri.APPLINK_HOST}${WfasPairingUri.APPLINK_PATH_IT}#"))
+        assertTrue(uri.startsWith("https://${WfasPairingUri.APPLINK_HOST}${WfasPairingUri.APPLINK_PATH_IT}/#"))
         val p = WfasPairingUri.parse(uri, now)
         assertNotNull(p)
         assertEquals(7L, p!!.mcastEpoch)

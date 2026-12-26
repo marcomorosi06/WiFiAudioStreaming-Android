@@ -1,13 +1,15 @@
 name: Release
 
 # For every v* tag:
-#   0. checks: the tag names the app's version (versionName; a "## <version> -
-#      <date>" section in CHANGELOG.md; the latest entry of Changelog.kt; the
-#      fastlane notes of the versionCode); the WFAS v3 module is the pinned one
+#   0. checks: the tag names the app's version (versionName; the latest entry
+#      of Changelog.kt; the first section of CHANGELOG.md, with nothing left above
+#      it and the date of the tagged commit; the fastlane notes of the
+#      versionCode, 500 characters at most); the WFAS v3 module is the pinned one
 #      (its MANIFEST.sha256 files); every licence text is pinned and still the
 #      upstream one (scripts/check-licence-copies.py --online); the Gradle
 #      wrapper is Gradle's; the dependency verification file and the licence
 #      inventory are there. If any fails, nothing else runs;
+#   test: the unit tests must pass, or nothing is built;
 #   lint: Android lint on the release variant;
 #   1. build: the unsigned release APK, twice, in the environment IzzyOnDroid's
 #      recipes provision (Debian bookworm, OpenJDK 17, the pinned SDK, NDK and
@@ -99,13 +101,34 @@ jobs:
             echo "::error::CHANGELOG.md has no section \"## $name - <YYYY-MM-DD>\""
             exit 1
           fi
+          # The notes of the release: no entry left under "Unreleased", and the date
+          # of the section is that of the tagged commit (one day apart at most,
+          # for the time zones).
+          first="$(grep -m 1 '^## ' CHANGELOG.md)"
+          if [[ "$first" != "## $name - "* ]]; then
+            echo "::error::The first section of CHANGELOG.md is \"$first\", not $name: move what is above it into the section of $name"
+            exit 1
+          fi
+          released="${first##* }"
+          committed="$(git log -1 --format=%cs)"
+          days=$(( ( $(date -u -d "$committed" +%s) - $(date -u -d "$released" +%s) ) / 86400 ))
+          if [ "${days#-}" -gt 1 ]; then
+            echo "::error::CHANGELOG.md dates $name $released, but the tagged commit is of $committed: set the real date"
+            exit 1
+          fi
           latest="$(sed -n 's/^ *version = "\(.*\)",$/\1/p' app/src/main/java/com/cuscus/wifiaudiostreaming/Changelog.kt | head -n 1)"
           if [ "$latest" != "$name" ]; then
             echo "::error::The latest entry of Changelog.kt is $latest, not $name"
             exit 1
           fi
-          if [ ! -s "fastlane/metadata/android/en-US/changelogs/$code.txt" ]; then
-            echo "::error::fastlane/metadata/android/en-US/changelogs/$code.txt is missing (versionCode $code)"
+          store="fastlane/metadata/android/en-US/changelogs/$code.txt"
+          if [ ! -s "$store" ]; then
+            echo "::error::$store is missing (versionCode $code)"
+            exit 1
+          fi
+          length="$(LC_ALL=C.UTF-8 wc -m < "$store")"
+          if [ "$length" -gt 500 ]; then
+            echo "::error::$store has $length characters: the stores show 500 at most"
             exit 1
           fi
           echo "Version $name ($code)"
@@ -172,9 +195,62 @@ jobs:
           path: app/build/reports/lint-results-release.*
           if-no-files-found: ignore
 
+  # The same image, JDK and SDK as the build, in a job of its own: the APK is
+  # built where no test has run. The build checks every Gradle download strictly;
+  # this job ships nothing, and the libraries only the tests use are not pinned.
+  test:
+    name: Run the unit tests
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    container:
+      image: debian:bookworm-slim
+    env:
+      ANDROID_HOME: /opt/sdk
+      ANDROID_SDK_ROOT: /opt/sdk
+      JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
+    steps:
+      - name: Install build tools
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          mkdir -p /usr/share/man/man1
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git wget unzip openjdk-17-jdk-headless
+
+      - name: Check out the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+
+      - name: Install the Android SDK, NDK and CMake (as the recipe does)
+        run: |
+          mkdir -p "$ANDROID_HOME/cmdline-tools"
+          wget -q -O /tmp/tools.zip -- "$CMDLINE_TOOLS_URL"
+          sha256sum -c <<< "$CMDLINE_TOOLS_SHA256  /tmp/tools.zip"
+          unzip -q -d "$ANDROID_HOME/cmdline-tools" /tmp/tools.zip
+          mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/$CMDLINE_TOOLS_VERSION"
+          rm /tmp/tools.zip
+          tools="$ANDROID_HOME/cmdline-tools/$CMDLINE_TOOLS_VERSION/bin/sdkmanager"
+          ( yes || true ) | "$tools" --sdk_root="$ANDROID_HOME" --licenses > /dev/null
+          "$tools" --sdk_root="$ANDROID_HOME" --install "build-tools;$BUILD_TOOLS" "cmake;$CMAKE_VERSION" \
+            "ndk;$NDK_VERSION" "platforms;$PLATFORM" > /dev/null
+
+      - name: Run the unit tests
+        run: ./gradlew :app:testReleaseUnitTest --no-build-cache --no-configuration-cache --no-daemon
+
+      - name: Upload the test report
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: test-report
+          path: app/build/reports/tests/testReleaseUnitTest/
+          if-no-files-found: ignore
+
   build:
     name: Build unsigned release APK (${{ matrix.build }})
-    needs: checks
+    needs: [checks, test]
     strategy:
       fail-fast: false
       matrix:
@@ -281,7 +357,7 @@ jobs:
 
   izzyondroid:
     name: Rebuild with IzzyOnDroid's builder
-    needs: checks
+    needs: [checks, test]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     outputs:
@@ -337,7 +413,7 @@ jobs:
 
   sources:
     name: Pack the source
-    needs: checks
+    needs: [checks, test]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
