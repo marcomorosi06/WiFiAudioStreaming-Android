@@ -90,7 +90,7 @@ tethering link), and only while you use the related feature.
   [GitHub Privacy Statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
 - **Links you open**: release pages, the project site, the licence and
   donation pages open in your browser only when you tap them.
-- **Pairing links** (`https://www.marcomorosi.eu/wifi-audio-streaming/pair#...`):
+- **Pairing links** (`https://www.marcomorosi.eu/wifi-audio-streaming/pair/#...`):
   the pairing data, key included, is in the part after `#`, which a browser
   never sends to the server. If the app is not installed and you open such a
   link, your browser requests the page itself, and the web server sees that
