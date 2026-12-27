@@ -77,6 +77,8 @@ class LinkRecoveryTest {
     @Test
     fun theWayToAnAddress() {
         assertEquals("127.0.0.1", LinkRecovery.localAddressTowards("127.0.0.1"))
-        assertNull(LinkRecovery.localAddressTowards("not an address"))
+        // In brackets only an IPv6 address is valid: it is refused without asking
+        // the DNS, and some DNS servers answer with an address for any name.
+        assertNull(LinkRecovery.localAddressTowards("[not an address]"))
     }
 }
