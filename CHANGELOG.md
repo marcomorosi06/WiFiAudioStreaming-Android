@@ -6,6 +6,21 @@ the versions before 2.0.0 are on the GitHub releases page and in the app
 (What's new); the notes shown by app stores are in
 `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`.
 
+## Unreleased
+
+- WFAS v3, sending from the phone: the audio could stutter all the time on
+  phones whose capture buffer holds about 30 ms or more (issue #14, reported
+  by Sebluu). Between one block and the next the app took the capture for
+  silent and sent silence, many times a second, for a time whose audio was
+  about to arrive.
+  - Silence is now put in only where no captured block can begin any more,
+    and the first block after it starts exactly where it ends: a packet never
+    holds audio of two moments. With unit tests.
+  - The capture is read soon after it has audio, instead of after a sleep as
+    long as its whole buffer, and its buffer is twice as long: a read that
+    comes a little late no longer loses audio.
+  - WFAS v2 and the protocols are unchanged.
+
 ## 2.0.0 - 2026-12-26
 
 2.0.0 because WFAS v3, the new default, does not talk to 1.x: a phone with

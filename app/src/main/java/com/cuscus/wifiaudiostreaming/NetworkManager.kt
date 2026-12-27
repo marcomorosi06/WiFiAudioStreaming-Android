@@ -134,6 +134,8 @@ object NetworkManager {
      */
     private const val DISCOVERY_TTL_MS = 10_000L
     private const val UDP_QUEUE_SLOTS = 4
+    /** WFAS v3: how long the capture is left alone when it had nothing, ms. */
+    private const val V3_IDLE_POLL_MS = 5L
 
     // --- GESTIONE VOLUME SERVER ANDROID ---
     val serverVolume = MutableStateFlow(1.0f)
@@ -1560,6 +1562,9 @@ object NetworkManager {
                 }
 
                 fun setupAudioRecorders(bufSize: Int) {
+                    // Twice what is read at once: a read that comes a little late
+                    // finds the audio still there instead of an overrun.
+                    val recordSize = if (v3) bufSize * 2 else bufSize
                     AppLog.d(TAG, "[SERVER] setupAudioRecorders: bufSize=$bufSize streamInternal=$streamInternal streamMic=$streamMic projectionNull=${projection == null}")
                     if (streamInternal && projection != null) {
                         val config = AudioPlaybackCaptureConfiguration.Builder(projection)
@@ -1569,7 +1574,7 @@ object NetworkManager {
                             .build()
                         activeInternalRecord = AudioRecord.Builder()
                             .setAudioFormat(audioFormat)
-                            .setBufferSizeInBytes(bufSize)
+                            .setBufferSizeInBytes(recordSize)
                             .setAudioPlaybackCaptureConfig(config)
                             .build()
                         activeInternalRecord?.startRecording()
@@ -1579,7 +1584,7 @@ object NetworkManager {
                         activeMicRecord = AudioRecord.Builder()
                             .setAudioSource(MediaRecorder.AudioSource.MIC)
                             .setAudioFormat(audioFormat)
-                            .setBufferSizeInBytes(bufSize)
+                            .setBufferSizeInBytes(recordSize)
                             .build()
                         activeMicRecord?.startRecording()
                         AppLog.d(TAG, "[SERVER] micRecord state=${activeMicRecord?.state} recordingState=${activeMicRecord?.recordingState}")
@@ -1601,6 +1606,11 @@ object NetworkManager {
                     val mixedBuf    = ByteArray(safeBufferSize)
                     val fSize       = frameSize
                     val bufMs       = (safeBufferSize.toLong() * 1000L) / (sampleRate.toLong() * channels * 2)
+                    // WFAS v3 stamps a block when it is read, so it is read soon after
+                    // it is there: sleeping for a whole buffer made it look late. Two
+                    // sources are mixed block by block: a whole buffer is waited for,
+                    // so that both have theirs.
+                    val idleMs      = if (v3 && !(streamInternal && streamMic)) V3_IDLE_POLL_MS else bufMs.coerceAtLeast(10L)
                     var producerLoopCount = 0L
                     var producerTotalBytes = 0L
                     var producerDropped = 0L
@@ -1617,7 +1627,7 @@ object NetworkManager {
                         val ei = iBytes.coerceAtLeast(0)
                         val em = mBytes.coerceAtLeast(0)
                         if (ei == 0 && em == 0) {
-                            delay(bufMs.coerceAtLeast(10L))
+                            delay(idleMs)
                             continue
                         }
 
