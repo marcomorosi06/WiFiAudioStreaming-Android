@@ -1,0 +1,4 @@
+- Fixed: with WFAS v3, the audio sent by the phone could stutter
+- Update only the phone; the 2.0.0 desktop app works with it
+
+If you come from 1.x: WFAS v3 is new in 2.0. Pair your devices once (QR, code or PIN), then one tap. Update the desktop app to 2.0 too. Its encryption is EXPERIMENTAL: treat it as not secure, use a network you trust or the USB cable

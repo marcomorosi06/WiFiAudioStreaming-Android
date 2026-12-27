@@ -134,6 +134,36 @@ object Changelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "2.0.1",
+            date = Bilingual("December 2026", "Dicembre 2026"),
+            headline = Bilingual(
+                "No more stutter when the phone sends the audio.",
+                "Niente pi\u00f9 audio a scatti quando \u00e8 il telefono a trasmettere."
+            ),
+            items = listOf(
+                ChangelogItem(
+                    icon = Icons.Filled.Speaker,
+                    title = Bilingual("Stutter fixed", "Audio a scatti risolto"),
+                    body = Bilingual(
+                        "With WFAS v3, the audio sent by the phone could be cut many times a second, on some phones always and on others only now and then. Nothing to set up: only the sending phone needs this update.",
+                        "Con WFAS v3 l'audio inviato dal telefono poteva interrompersi molte volte al secondo, su alcuni telefoni sempre e su altri solo a volte. Non c'\u00e8 niente da impostare: basta aggiornare il telefono che trasmette."
+                    )
+                ),
+                ChangelogItem(
+                    icon = Icons.Filled.Computer,
+                    title = Bilingual("Coming from version 1?", "Vieni dalla versione 1?"),
+                    body = Bilingual(
+                        "WFAS v3 is new in 2.0: you pair your devices once, then they connect by themselves. Update the desktop app to 2.0 too. The encryption is experimental and must not be trusted: prefer the USB cable or a network you trust. The rest of what is new is in the version history.",
+                        "WFAS v3 \u00e8 la novit\u00e0 della 2.0: abbini i dispositivi una volta, poi si connettono da soli. Aggiorna alla 2.0 anche l'app desktop. La crittografia \u00e8 sperimentale e non va considerata affidabile: preferisci il cavo USB o una rete di cui ti fidi. Il resto delle novit\u00e0 \u00e8 nella cronologia delle versioni."
+                    ),
+                    linkLabel = Bilingual("Open on GitHub", "Apri su GitHub"),
+                    linkUrl = DESKTOP_RELEASES_URL,
+                    secondaryLinkLabelRes = R.string.changelog_download_from_website,
+                    secondaryLinkUrl = DESKTOP_DOWNLOAD_URL
+                )
+            )
+        ),
+        ChangelogEntry(
             version = "2.0.0",
             date = Bilingual("December 2026", "Dicembre 2026"),
             headline = Bilingual(
