@@ -20,6 +20,14 @@ the versions before 2.0.0 are on the GitHub releases page and in the app
     long as its whole buffer, and its buffer is twice as long: a read that
     comes a little late no longer loses audio.
   - WFAS v2 and the protocols are unchanged.
+- HTTP: with two or more browsers on the stream each one heard only a part of
+  the audio, because they took turns on one queue. Now each has its own and
+  hears all of it, with a unit test, and a browser that connects no longer
+  starts from up to 2 seconds of old audio.
+- RTP and DLNA: the queues hold more blocks, now that the capture hands over
+  shorter ones: a short stall of the network does not cost audio.
+- WFAS v3: a network whose address has no broadcast address set is searched
+  too. Before, the search for devices went nowhere there.
 
 ## 2.0.0 - 2026-12-26
 

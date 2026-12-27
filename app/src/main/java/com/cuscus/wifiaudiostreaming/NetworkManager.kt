@@ -136,6 +136,8 @@ object NetworkManager {
     private const val UDP_QUEUE_SLOTS = 4
     /** WFAS v3: how long the capture is left alone when it had nothing, ms. */
     private const val V3_IDLE_POLL_MS = 5L
+    /** Blocks of captured audio waiting for RTP, about 1 s with blocks of 10 ms. */
+    private const val RTP_QUEUE_SLOTS = 100
 
     // --- GESTIONE VOLUME SERVER ANDROID ---
     val serverVolume = MutableStateFlow(1.0f)
@@ -200,7 +202,8 @@ object NetworkManager {
     private val rtpPaceResyncNs = 500_000_000L
     private var rtpJob: Job? = null
 
-    @Volatile private var httpPcmQueue: java.util.concurrent.ArrayBlockingQueue<ByteArray>? = null
+    /** Every /stream request has its own queue: see [PcmFanOut]. */
+    private val httpListeners = PcmFanOut(HTTP_QUEUE_SLOTS)
     @Volatile private var dlnaManager: DlnaSessionManager? = null
     @Volatile private var snapcastManager: com.cuscus.wifiaudiostreaming.snapcast.SnapcastSessionManager? = null
     private val snapcastLifecycleMutex = kotlinx.coroutines.sync.Mutex()
@@ -221,6 +224,8 @@ object NetworkManager {
     private const val MIN_CHALLENGE_INTERVAL_MS = 1_000L
     private const val HTTP_MAX_CONNECTIONS = 16
     private const val HTTP_MAX_STREAMS = 4
+    /** Blocks of captured audio kept for each /stream request, about 1 s with blocks of 10 ms. */
+    private const val HTTP_QUEUE_SLOTS = 100
     private const val HTTP_REQUEST_TIMEOUT_MS = 5_000
     private const val HTTP_MAX_HEADERS = 64
     // Names a DNS-rebinding page cannot use: it needs a public, dotted domain
@@ -928,7 +933,7 @@ object NetworkManager {
             AppLog.w(TAG, "[RTP] not started: USB mode keeps the audio on the cable, and the cable or the client is not on it")
             return@launch
         }
-        val queue = java.util.concurrent.ArrayBlockingQueue<ByteArray>(25)
+        val queue = java.util.concurrent.ArrayBlockingQueue<ByteArray>(RTP_QUEUE_SLOTS)
         rtpPcmQueue = queue
         rtpSkippedBytes.set(0L)
 
@@ -1666,7 +1671,7 @@ object NetworkManager {
                         }
 
                         val chunk = raw.copyOf(aligned)
-                        httpPcmQueue?.let { if (it.remainingCapacity() > 0) it.offer(chunk) }
+                        httpListeners.offer(chunk)
                         rtpPcmQueue?.let {
                             if (it.remainingCapacity() <= 0 || !it.offer(chunk)) {
                                 rtpSkippedBytes.addAndGet(chunk.size.toLong())
@@ -1839,8 +1844,7 @@ object NetworkManager {
                 }
 
                 httpJob?.cancel()
-                httpPcmQueue?.clear()
-                httpPcmQueue = null
+                httpListeners.closeAll()
                 try { httpServerSocket?.close() } catch (_: Exception) {}
                 httpServerSocket = null
 
@@ -3705,9 +3709,6 @@ object NetworkManager {
             AppLog.w(TAG, "HTTP server not started: USB mode keeps the audio on the cable, and the cable is not there")
             return@launch
         }
-        val queue = java.util.concurrent.ArrayBlockingQueue<ByteArray>(50)
-        httpPcmQueue = queue
-
         var serverSocket: java.net.ServerSocket? = null
         try {
             // SO_REUSEADDR: connections of the previous session still in
@@ -3740,6 +3741,7 @@ object NetworkManager {
                 }
                 launch(Dispatchers.IO) {
                     var streaming = false
+                    var queue: java.util.concurrent.ArrayBlockingQueue<ByteArray>? = null
                     try {
                         client.soTimeout = HTTP_REQUEST_TIMEOUT_MS
                         val input = java.io.BufferedReader(java.io.InputStreamReader(client.inputStream))
@@ -3786,9 +3788,11 @@ object NetworkManager {
                             codec.startOrRelease(format, android.media.MediaCodec.CONFIGURE_FLAG_ENCODE)
 
                             val bufferInfo = android.media.MediaCodec.BufferInfo()
+                            val audio = httpListeners.open()
+                            queue = audio
                             try {
                                 while (isActive && !client.isClosed) {
-                                    val pcmData = queue.poll(100, java.util.concurrent.TimeUnit.MILLISECONDS)
+                                    val pcmData = audio.poll(100, java.util.concurrent.TimeUnit.MILLISECONDS)
                                     if (pcmData != null) {
                                         var offset = 0
                                         while (offset < pcmData.size && isActive && !client.isClosed) {
@@ -3892,6 +3896,7 @@ object NetworkManager {
                     } catch (e: Exception) {
                         runCatching { client.close() }
                     } finally {
+                        queue?.let { httpListeners.close(it) }
                         if (streaming) liveStreams.decrementAndGet()
                         liveConnections.decrementAndGet()
                         runCatching { client.close() }
@@ -3902,9 +3907,6 @@ object NetworkManager {
             if (e !is CancellationException) AppLog.w(TAG, "HTTP server error: ${e.message}")
         } finally {
             serverSocket?.close()
-            if (httpPcmQueue == queue) {
-                httpPcmQueue = null
-            }
         }
     }
 }

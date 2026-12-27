@@ -150,6 +150,14 @@ object Changelog {
                     )
                 ),
                 ChangelogItem(
+                    icon = Icons.Filled.Visibility,
+                    title = Bilingual("Several browsers at once", "Pi\u00f9 browser insieme"),
+                    body = Bilingual(
+                        "With the HTTP stream, two browsers listening at the same time each got only a part of the audio. Now each one hears all of it.",
+                        "Con lo stream HTTP, due browser in ascolto nello stesso momento ricevevano ognuno solo una parte dell'audio. Ora ciascuno lo sente tutto."
+                    )
+                ),
+                ChangelogItem(
                     icon = Icons.Filled.Computer,
                     title = Bilingual("Coming from version 1?", "Vieni dalla versione 1?"),
                     body = Bilingual(

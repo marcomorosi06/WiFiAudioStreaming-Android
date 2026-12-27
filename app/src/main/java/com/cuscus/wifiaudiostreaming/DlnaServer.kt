@@ -220,11 +220,13 @@ class DlnaMediaServer(
         const val BIND_RETRY_DELAY_MS = 400L
         const val IDLE_POLL_MS = 200L
         const val SILENCE_STEP_MS = 20L
+        /** Blocks of captured audio, about half a second with blocks of 10 ms. */
+        const val QUEUE_SLOTS = 48
     }
 
     private val clients = CopyOnWriteArrayList<DlnaClient>()
     private val activeHandlers = java.util.concurrent.atomic.AtomicInteger(0)
-    private val pcmQueue = ArrayBlockingQueue<ByteArray>(12)
+    private val pcmQueue = ArrayBlockingQueue<ByteArray>(QUEUE_SLOTS)
 
     @Volatile
     private var acceptorJob: Job? = null
